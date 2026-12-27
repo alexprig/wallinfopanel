@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Board · WallInfoPanel Admin</title>
+  <link rel="stylesheet" href="../setup/setup.css">
+  <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="board.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <div>
+        <h1 id="title">Board</h1>
+        <p class="sub"><a href="./">All devices</a> · <span id="save-state" role="status"></span></p>
+      </div>
+    </div>
+    <div class="conn" id="commands" hidden>
+      <button id="btn-undo" class="btn btn-small" type="button" disabled>Undo</button>
+      <button id="btn-redo" class="btn btn-small" type="button" disabled>Redo</button>
+      <button id="btn-save" class="btn btn-small btn-primary" type="button" disabled>Save</button>
+    </div>
+  </header>
+
+  <div id="status" class="status" role="alert" hidden></div>
+
+  <main class="admin">
+    <section id="key-gate" class="card gate" hidden>
+      <form id="key-form" autocomplete="off">
+        <h2>Admin key</h2>
+        <p class="hint">The <code>WallIServer:AdminApiKey</code> from the server's settings. It's kept only for this browser tab.</p>
+        <div class="row">
+          <input id="key-input" type="password" required spellcheck="false" placeholder="admin key" aria-label="Admin key">
+          <button class="btn btn-primary" type="submit">Unlock</button>
+        </div>
+        <small id="key-error" class="err"></small>
+      </form>
+    </section>
+
+    <div id="editor" class="editor" hidden>
+      <aside class="card palette" aria-label="Add to the board">
+        <h2>Add</h2>
+        <p class="hint">Click, or drag onto the board.</p>
+        <div id="basics" class="chips"></div>
+        <h3>Parameters</h3>
+        <div id="parameters" class="chips"></div>
+        <h3>Pictures</h3>
+        <div id="pictures" class="pictures"></div>
+        <button id="btn-upload" class="btn btn-small" type="button">Upload picture…</button>
+        <input id="file" type="file" accept="image/*" hidden>
+      </aside>
+
+      <section class="middle">
+        <div id="workspace" class="workspace">
+          <div id="stage" class="stage">
+            <img id="preview" alt="The board as the panel shows it" draggable="false" hidden>
+          </div>
+        </div>
+        <div class="stage-tools">
+          <label class="check"><input id="snap" type="checkbox" checked> Snap to 8 px</label>
+          <span class="hint">Arrow keys move by 1 px, with Shift by 8. Hold Shift on a corner to switch keeping proportions.</span>
+        </div>
+        <div class="card">
+          <h2>On the board <span class="hint">top first</span></h2>
+          <ol id="layers" class="layers"></ol>
+        </div>
+      </section>
+
+      <aside class="card" aria-label="Selected component">
+        <form id="props" class="props" novalidate></form>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="foot">WallIServer admin · protocol v2</footer>
+
+  <script src="../js/board-core.js"></script>
+  <script src="api.js"></script>
+  <script src="board.js"></script>
+</body>
+</html>

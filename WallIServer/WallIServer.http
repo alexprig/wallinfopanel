@@ -1,0 +1,109 @@
+@host = http://localhost:5080
+@apiKey = dev-admin-key-change-me
+@device = livingroom
+# Paste the token from the create response here:
+@token = paste-token-here
+
+### Setup page
+GET {{host}}/setup/
+
+### OpenAPI document (Development only)
+GET {{host}}/openapi/v1.json
+
+### List devices
+GET {{host}}/api/devices
+X-Api-Key: {{apiKey}}
+
+### Create a device (the token is returned only once)
+POST {{host}}/api/devices
+X-Api-Key: {{apiKey}}
+Content-Type: application/json
+
+{
+  "id": "{{device}}",
+  "name": "Living room",
+  "intervalSeconds": 900,
+  "nightStart": "23:00",
+  "nightEnd": "06:00",
+  "timeZone": "Europe/Berlin",
+  "lowBattMv": 3300
+}
+
+### Get one device
+GET {{host}}/api/devices/{{device}}
+X-Api-Key: {{apiKey}}
+
+### Update settings (partial; "" clears nightStart/nightEnd/pendingUrl)
+PUT {{host}}/api/devices/{{device}}
+X-Api-Key: {{apiKey}}
+Content-Type: application/json
+
+{
+  "intervalSeconds": 1800,
+  "pendingUrl": ""
+}
+
+### Rotate the token
+POST {{host}}/api/devices/{{device}}/token
+X-Api-Key: {{apiKey}}
+
+### Add a picture to the library
+POST {{host}}/api/pictures
+X-Api-Key: {{apiKey}}
+Content-Type: multipart/form-data; boundary=WallBoundary
+
+--WallBoundary
+Content-Disposition: form-data; name="file"; filename="photo.png"
+Content-Type: image/png
+
+< ./photo.png
+--WallBoundary--
+
+### List pictures
+GET {{host}}/api/pictures
+X-Api-Key: {{apiKey}}
+
+### Parameters for texts
+GET {{host}}/api/parameters?device={{device}}
+X-Api-Key: {{apiKey}}
+
+### Save the board
+PUT {{host}}/api/devices/{{device}}/board
+X-Api-Key: {{apiKey}}
+Content-Type: application/json
+
+{
+  "components": [
+    { "type": "text", "x": 16, "y": 16, "w": 360, "h": 80, "text": "Updated at {time}", "size": 36 },
+    { "type": "text", "x": 16, "y": 104, "w": 360, "h": 40, "text": "{date:dddd, d MMMM}", "bold": true }
+  ]
+}
+
+### PNG of the saved board
+GET {{host}}/api/devices/{{device}}/board.png
+X-Api-Key: {{apiKey}}
+
+### Device update call (what the panel sends)
+GET {{host}}/api/panel/{{device}}
+Authorization: Bearer {{token}}
+X-Fw: 0.1.0
+X-Batt-mV: 3950
+X-Rssi: -58
+X-Boot: init
+X-Fast-Count: 0
+User-Agent: WallISetup/0.1.0
+
+### Device update call with the ETag it has (304 or regions)
+GET {{host}}/api/panel/{{device}}
+Authorization: Bearer {{token}}
+If-None-Match: "0000000000000000"
+X-Fw: 0.1.0
+X-Batt-mV: 3950
+X-Rssi: -58
+X-Boot: timer
+X-Fast-Count: 0
+User-Agent: WallISetup/0.1.0
+
+### Delete the device
+DELETE {{host}}/api/devices/{{device}}
+X-Api-Key: {{apiKey}}

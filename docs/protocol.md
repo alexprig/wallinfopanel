@@ -1,0 +1,210 @@
+# WallInfoPanel — Protocol v2 (device ↔ server, setup page ↔ device)
+
+*Date: 2026-12-27. v2 replaces v1 without compatibility: update server and firmware together. This is the authoritative contract between **WallISetup** (ESP8266 firmware) and **WallIServer** (.NET API + setup page). Both implementations must follow it exactly.*
+
+---
+
+## 1. Image format `gray2`
+
+| Property | Value |
+|----------|-------|
+| Size | 792 × 272 px, landscape, row 0 = top, column 0 = left |
+| Levels | 4: **0 = black, 1 = dark grey, 2 = light grey, 3 = white** |
+| Encoding | Two **bit planes**. Each plane is 1 bit/pixel, **99 bytes per row**, 272 rows, row-major, **MSB = leftmost pixel** of the byte |
+| Plane size | 99 × 272 = **26,928 B** |
+| Plane 0 | **bit 0** (LSB) of each pixel value. Goes to controller RAM `0x24` (master half) / `0xA4` (slave half) |
+| Plane 1 | **bit 1** (MSB) of each pixel value. Goes to controller RAM `0x26` / `0xA6` |
+| Full image body | plane 0 ‖ plane 1 = **53,856 B** |
+
+The mapping comes from the Waveshare reference driver (`EPD_5in79_4GrayDisplay`): white = `11`, light grey = `10`, dark grey = `01`, black = `00`. RAM `0x24` gets the low bit, `0x26` the high bit.
+
+**Example:** a white pixel (3 = `11`) is 1 in both planes. A black pixel (0) is 0 in both. Light grey (2 = `10`) is 0 in plane 0 and 1 in plane 1.
+
+### 1.1 Regions
+A region is a rectangle `x,y,w,h` with:
+- `x % 8 == 0`, `w % 8 == 0`, `w ≥ 8`, `h ≥ 1`
+- `x + w ≤ 792`, `y + h ≤ 272`
+
+A response holds 1 to 8 regions. They never overlap and are listed by `x`, then `y`.
+
+**Body:** plane 0, then plane 1. In each plane, the rows from top to bottom. In each row, the bytes of every region that covers it, in list order (so left to right). The length is the sum of **`2 · h · w/8`**.
+
+This is the order of the full image, so the panel can copy its old image into a new file from start to end and replace the region bytes on the way, without seeking. One region of `0,0,792,272` is exactly the full image body.
+
+---
+
+## 2. Update endpoint (device → server)
+
+```
+GET /api/panel/{deviceId}
+```
+`deviceId` matches `^[a-z0-9-]{1,32}$`. The device's configured `url` is the full URL of this endpoint, e.g. `http://192.168.1.10:5080/api/panel/livingroom`.
+
+### 2.1 Request headers
+
+| Header | Required | Value |
+|--------|----------|-------|
+| `Authorization` | yes | `Bearer <token>` |
+| `If-None-Match` | no | The ETag of the image the device currently shows, **byte-for-byte as received** (including quotes). Omitted on an initialisation run, when no valid image is stored, or on the retry after rejected regions |
+| `X-Fw` | yes | Firmware version, e.g. `0.2.0` |
+| `X-Batt-mV` | yes | Battery voltage in mV (integer) |
+| `X-Rssi` | yes | Wi-Fi RSSI in dBm (integer) |
+| `X-Fast-Count` | yes | Fast refreshes since the last normal one (0 after a normal refresh). Without it the server never asks for a fast refresh |
+| `X-Boot` | yes | `init` (power-on / reset / after setup) or `timer` (deep-sleep wake) |
+| `X-Last-Error` | no | Error name (§4) of the previous failed cycle |
+| `User-Agent` | yes | `WallISetup/<fw>` |
+
+### 2.2 Responses
+
+| Status | Headers | Body | Device action |
+|--------|---------|------|---------------|
+| **200, full image** | `ETag`, `X-Format: gray2`, `X-Refresh: full`, `Content-Type: application/octet-stream`, `Content-Length: 53856`, parameter headers | 53,856 B | Replace the stored image, store the ETag, redraw |
+| **200, regions** | as above plus `X-Regions: x,y,w,h;…` and `X-Base: <etag>`; `X-Refresh: fast` or `full`; `Content-Length` = sum of `2·h·w/8` | §1.1 | Apply **only if** `X-Base` equals the device's stored ETag **and** a valid stored image exists. Otherwise discard and **retry once in the same wake without `If-None-Match`**. After applying: store the new ETag, redraw as `X-Refresh` says |
+| **304 Not Modified** | `ETag`, parameter headers | none | Apply the parameters, no redraw |
+| **304, clean-up** | as above plus `X-Refresh: full` | none | Apply the parameters and redraw the stored image with the normal refresh |
+| **401** | `WWW-Authenticate: Bearer` | ProblemDetails | Wrong token **or unknown device id**. Both look identical, so ids can't be discovered without a token. Error `auth_rejected` |
+| other | — | — | Error `bad_response` (`server_unreachable` on a connect failure or timeout) |
+
+A `200` with an `X-Format` other than `gray2`, a missing or wrong `Content-Length`, an invalid `X-Regions`, or a short body → error `bad_response`. The previously shown image stays.
+
+**`X-Refresh`:** `full` is the normal 4-grey refresh. `fast` is the black/white refresh without flashing; it leaves grey pixels alone and needs the old image as well as the new one. A device that can't do the fast refresh (for example because the old image is gone) uses the normal one.
+
+### 2.3 Parameter headers (on 200 and 304)
+
+| Header | Meaning | Device rule |
+|--------|---------|-------------|
+| `X-Interval` | The device's regular interval in seconds | Clamp to **180 … 86400**, persist if changed |
+| `X-Next-Interval` | Optional. Seconds until the next wake, **this time only** (night pause, a new date, or set by the admin) | Clamp to **180 … 86400**, use for the next sleep instead of `X-Interval`, never persist |
+| `X-Low-Batt-mV` | Low-battery threshold for the LED warning on init runs | Accept 2800 … 4200, persist if changed |
+| `X-Url` | Move the device to a new update URL | Must start with `http://`, be ≤ 160 bytes and contain visible ASCII only. Stored as *pending*: the next cycle tries it. On success it becomes `url`; on failure the device falls back to the old `url` and drops the pending one |
+
+### 2.4 Server rules
+- **Image:** every request draws the device's board (§5.2) with the current parameter values. A new device has an empty, white board.
+- **ETag:** `"` + the first 16 hex chars of SHA-256(full image body) + `"`.
+- **What to send:** the server keeps the last **8 image versions** per device, keyed by ETag, and compares the new image with the one named in `If-None-Match`.
+  - Identical: **304**.
+  - Known version: the differing pixels are grouped into up to 8 **regions**. They are sent if together they are ≤ 0.6 · 53856 B, or if the update is fast. Otherwise the **full image**.
+  - Unknown or missing `If-None-Match`: the **full image**.
+- **Fast refresh:** `X-Refresh: fast` if every differing pixel is black or white in both images and `X-Fast-Count` is below **5**.
+- **Clean-up:** after **4** polls in a row without a change while `X-Fast-Count` > 0, the 304 carries `X-Refresh: full`.
+- **Next interval:** `X-Next-Interval` is sent when the next wake differs from the regular interval. In this order:
+  1. The value set by the admin (`nextIntervalSeconds`), for one sleep. It is sent again on a retry in the same wake, and after a wake that reported `X-Last-Error`.
+  2. If the board shows `{date}` and midnight comes before the regular wake, the wake moves to 60 s after midnight. `{time}` never shortens the interval.
+  3. The night pause: each device has an optional `nightStart`/`nightEnd` (`HH:mm`) and a `timeZone` (IANA, e.g. `Europe/Berlin`). If that wake falls inside the night, the seconds until `nightEnd` (local time), capped at 86400.
+- **Telemetry:** store last-seen time, firmware, battery, RSSI, boot type and last error from the request headers.
+
+---
+
+## 3. Setup serial protocol (setup page ↔ device)
+
+- **Link:** USB serial 115200 8N1 through the CH340G, with **one JSON object per line** (`\n`). Lines that aren't JSON (ROM boot noise at 74880 baud) are ignored by both sides.
+- **Request:** `{"id":<int>,"cmd":"<name>", ...}`
+- **Response:** `{"id":<same>,"ok":true, ...}` or `{"id":<same>,"ok":false,"err":"<code>","msg":"<text>"[,"field":"<key>"]}`
+- **Events** (no `id`): `{"evt":"ready","fw":"0.2.0","mode":"setup"}` once the device is ready to receive commands, and `{"evt":"log","msg":"..."}`.
+- Maximum line length: 1024 bytes.
+
+| `cmd` | Extra request fields | Success response fields |
+|-------|----------------------|-------------------------|
+| `info` | — | `fw`, `mac`, `chip` (`"ESP8266"`), `flash` (bytes), `heap` (bytes), `batt_mV`, `hasImage` (bool), `etag` (string, may be empty) |
+| `get` | — | `cfg`: the configuration object (§3.1), with secrets replaced by `"***"` when set or `""` when unset |
+| `set` | `cfg`: full or partial configuration object | — . A secret field that is absent, empty or `"***"` keeps its stored value. Validation errors: `err:"invalid"`, `field`, `msg` |
+| `scan` | — | `nets`: `[{"ssid","rssi","ch","enc"}]`, sorted by RSSI, duplicates removed |
+| `test_wifi` | — | `ip`, `rssi`, `ms`. Failure: `err` = error name (§4) |
+| `test_update` | — | `http` (status code), `bytes`, `region` (bool), `interval`, `ms`. Runs one complete update cycle (fetch + store + redraw). Failure: `err` = error name |
+| `test_display` | — | `ms`. Draws a test pattern (4 grey bars + text) |
+| `factory_reset` | `confirm: true` | — . Erases the configuration and the stored image |
+| `reboot` | — | — . The device answers, then restarts |
+| `run` | — | `interval`. The device answers, runs one update cycle (like an init run, with LED result code), then deep-sleeps. The next boot follows the switches: with the setup (CH340) switch still ON it comes back in setup mode. Fails with `no_config` when nothing is saved. Not on the setup page: the switch is the way to leave setup |
+
+### 3.1 Configuration object
+Dotted keys mean **nested objects**: `{"name":…, "wifi":{"ssid":…,"pass":…}, "net":{"ip":…,"gw":…,"mask":…,"dns":…}, "url":…, "token":…, "interval":…, "lowBatt_mV":…, "battScale_mV":…}`.
+
+**Known limitation (v1):** an empty secret means "keep", so a stored Wi-Fi password can only be removed (switching to an open network) with `factory_reset`.
+
+
+String limits are in **bytes** (UTF-8), so non-ASCII letters count as 2 or more. A string containing `\u0000` is rejected.
+
+| Key | Type | Rule | Default |
+|-----|------|------|---------|
+| `name` | string | 1–32 bytes | `wallpanel-<last 4 hex of MAC>` |
+| `wifi.ssid` | string | 1–32 bytes, **required** | — |
+| `wifi.pass` | string, secret | empty (open network) or 8–63 bytes | — |
+| `net.ip`, `net.gw`, `net.mask`, `net.dns` | string | dotted IPv4. Either all four empty (DHCP) or `ip`, `gw`, `mask` valid (`dns` optional, defaults to `gw`) | all empty |
+| `url` | string | starts with `http://`, ≤ 160 bytes, visible ASCII only (no spaces), **required** | — |
+| `token` | string, secret | 1–64 bytes, visible ASCII only (no spaces or line breaks), **required** | — |
+| `interval` | int | 180 … 86400 s | 900 |
+| `lowBatt_mV` | int | 2800 … 4200 | 3300 |
+| `battScale_mV` | int | 1000 … 15000. Battery mV that reads as 1023 on A0 (depends on the divider) | 4200 |
+
+---
+
+## 4. Error names and LED codes
+
+| LED blinks | Name | Meaning |
+|------------|------|---------|
+| solid 3 s | `ok` | Success |
+| 2 | `no_config` | Missing or invalid configuration |
+| 3 | `wifi_not_found` | SSID not found |
+| 4 | `wifi_auth` | Wi-Fi password rejected |
+| 5 | `no_ip` | Connected but no IP (DHCP / static IP problem) or connect timeout |
+| 6 | `server_unreachable` | DNS failure, connection refused, timeout |
+| 7 | `auth_rejected` | HTTP 401 / 403 |
+| 8 | `bad_response` | Any other HTTP status or malformed response |
+| 9 | `display` | E-paper BUSY timeout |
+| 3 fast double-blinks before the code | `low_battery` | Battery below `lowBatt_mV` (init runs only) |
+
+---
+
+## 5. Admin API (server only)
+
+All admin endpoints require the header `X-Api-Key: <WallIServer:AdminApiKey>`.
+
+| Method | Path | Body / query | Response |
+|--------|------|--------------|----------|
+| GET | `/api/devices` | — | list of devices (without token) with telemetry |
+| POST | `/api/devices` | JSON `{id, name?, intervalSeconds?, nextIntervalSeconds?, nightStart?, nightEnd?, timeZone?, lowBattMv?, pendingUrl?}`. Defaults: name = id, interval 900, timeZone `UTC`, lowBattMv 3300. 409 if the id exists | **201** `{device, token}`. The token is shown only once |
+| GET | `/api/devices/{id}` | — | device + telemetry + current ETag |
+| PUT | `/api/devices/{id}` | JSON with the same fields as POST (except `id`). **Partial update**; `""` clears `nightStart`, `nightEnd`, `pendingUrl`; `nextIntervalSeconds: 0` cancels it | updated device |
+| DELETE | `/api/devices/{id}` | — | 204 |
+| POST | `/api/devices/{id}/token` | — | `{token}` (rotates it; the old token stops working) |
+| GET | `/api/devices/{id}/board` | — | the board (§5.2) |
+| PUT | `/api/devices/{id}/board` | board JSON | the saved board. 400 names the field, e.g. `components[2].w` |
+| POST | `/api/devices/{id}/board/preview` | board JSON | PNG of that board; nothing is saved |
+| GET | `/api/devices/{id}/board.png` | — | PNG of the saved board, drawn now |
+| GET | `/api/pictures` | — | the picture library: `[{id, name, width, height, createdAt}]`, newest first |
+| POST | `/api/pictures` | multipart field `file` (PNG/JPEG/BMP/GIF/WebP, ≤ 20 MB) | **201** picture. Stored as PNG, at most 1600 px on the longer side. The same content gets the same id |
+| GET | `/api/pictures/{id}` | — | PNG |
+| DELETE | `/api/pictures/{id}` | — | 204. **409** while a board uses it |
+| GET | `/api/parameters` | `device` (optional id, for its time zone) | `[{name, type, value, defaultFormat}]` |
+| GET | `/api/server-info` | — (**no key**, public) | `{addresses: string[], port: number}`: the server's private (RFC 1918) LAN IPv4 addresses and listening port. Never reports public/VPN addresses |
+
+### 5.1 Server behaviour notes
+- **Night window** is `[nightStart, nightEnd)` in the device's time zone. It may cross midnight. `nightStart == nightEnd` is rejected. Across DST changes the first `nightEnd` at or after the wake time is used.
+- **`X-Url`** is sent while the device's `pendingUrl` is set. The server clears it when a request arrives at exactly that URL, or when the admin sets it to `""`.
+- **Missing telemetry headers** are accepted; whatever is present is recorded.
+- **Behind a reverse proxy:** make sure custom headers on `304` responses (`X-Interval`, `X-Refresh`) are passed through.
+
+### 5.2 Boards
+```json
+{ "components": [
+  { "type": "text", "x": 16, "y": 16, "w": 240, "h": 80, "text": "{time:HH:mm}", "size": 60 },
+  { "type": "image", "x": 400, "y": 0, "w": 392, "h": 272, "pictureId": "0123456789abcdef", "fit": "cover" }
+] }
+```
+Up to 50 components, drawn in order, the last on top. `x`, `y` −2000 … 2000; `w`, `h` 8 … 2000, all in pixels. Parts outside the panel are cut off.
+
+| Type | Field | Rule | Default |
+|------|-------|------|---------|
+| `text` | `text` | ≤ 200 characters, may contain line breaks. Empty = a filled box | `""` |
+| | `size` | 8 … 272 px | 24 |
+| | `bold` | true / false | false |
+| | `smooth` | true / false. Soft edges in grey. Changes to such a text use the normal refresh, so turn it off for texts that change often | true |
+| | `align` | `left`, `center`, `right` | `left` |
+| | `level` | text level, 0 (black) … 3 (white) | 0 |
+| | `background` | box level 0 … 3, or `null` for none | 3 |
+| `image` | `pictureId` | a picture in the library | required |
+| | `fit` | `contain`, `cover`, `stretch` | `contain` |
+| | `rotation` | 0 … 359° clockwise, around the box centre | 0 |
+| | `dither` | true / false | true |
+
+**Parameters** in texts: `{name}` or `{name:format}`. Available: `time` (default `HH:mm`) and `date` (default `dd.MM.yyyy`), in the device's time zone, with .NET format strings and English names. An unknown parameter or unusable format shows `—`. A missing picture shows an empty frame. Picture pixels less than half opaque are left out; the others are drawn in their own colour.

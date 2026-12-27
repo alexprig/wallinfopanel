@@ -1,0 +1,60 @@
+/* Board editor — builds on ../setup/setup.css and admin.css. */
+
+.editor { display: grid; grid-template-columns: 210px minmax(0, 1fr) 270px; gap: 16px; align-items: start; }
+.middle { display: grid; gap: 12px; min-width: 0; }
+@media (max-width: 1000px) {
+  .editor { grid-template-columns: minmax(0, 1fr); }
+  .middle { order: -1; }
+}
+.editor h2 { margin: 0 0 4px; }
+.editor h3 { margin: 14px 0 6px; font-size: 13px; }
+
+/* Palette */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: grab; text-align: left; }
+.chip:hover { border-color: var(--accent); }
+.chip small { color: var(--muted); margin-left: 4px; }
+.pictures { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; max-height: 340px; overflow: auto; }
+.pictures:empty::before { content: 'No pictures yet.'; color: var(--muted); font-size: 12px; grid-column: 1 / -1; }
+.picture-item { position: relative; min-width: 0; }
+.picture-item .chip { width: 100%; padding: 4px; display: block; }
+.picture-item img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #fff; border-radius: 4px; display: block; }
+.picture-item .name { display: block; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picture-item .remove { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; padding: 0; line-height: 1; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: var(--danger); cursor: pointer; opacity: 0; }
+.picture-item:hover .remove, .picture-item .remove:focus-visible { opacity: 1; }
+@media (hover: none) { .picture-item .remove { opacity: 1; } }
+
+/* Board. The space around it keeps the handles of boxes at the edge reachable. */
+.workspace { padding: 28px; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); background: repeating-conic-gradient(var(--bg) 0 25%, var(--card) 0 50%) 0 0 / 16px 16px; }
+.stage { position: relative; aspect-ratio: 792 / 272; background: #fff; box-shadow: 0 0 0 1px var(--muted); }
+.stage.drop { outline: 3px dashed var(--accent); outline-offset: 2px; }
+.stage > img { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; user-select: none; pointer-events: none; }
+.item { position: absolute; cursor: move; touch-action: none; border: 1px dashed transparent; }
+.stage:hover .item { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.item:focus { outline: none; }
+.item:focus-visible, .stage .item.selected { border: 2px solid var(--accent); }
+.item.invalid { border-color: var(--danger) !important; }
+.handle { position: absolute; width: 12px; height: 12px; margin: -6px; background: var(--card); border: 2px solid var(--accent); border-radius: 3px; touch-action: none; }
+.handle::after { content: ''; position: absolute; inset: -7px; } /* larger target */
+.handle[data-dir*=n] { top: 0; } .handle[data-dir*=s] { top: 100%; } .handle[data-dir=e], .handle[data-dir=w] { top: 50%; }
+.handle[data-dir*=w] { left: 0; } .handle[data-dir*=e] { left: 100%; } .handle[data-dir=n], .handle[data-dir=s] { left: 50%; }
+.handle[data-dir=n], .handle[data-dir=s] { cursor: ns-resize; } .handle[data-dir=e], .handle[data-dir=w] { cursor: ew-resize; }
+.handle[data-dir=nw], .handle[data-dir=se] { cursor: nwse-resize; } .handle[data-dir=ne], .handle[data-dir=sw] { cursor: nesw-resize; }
+.stage-tools { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+
+.layers { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.layers:empty::before { content: 'Nothing yet. Add a text, a parameter or a picture.'; color: var(--muted); font-size: 13px; }
+.layers li { display: flex; gap: 4px; align-items: center; }
+.layers .pick { flex: 1; min-width: 0; font: inherit; font-size: 13px; text-align: left; padding: 5px 10px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--text); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layers .pick:hover { background: var(--bg); }
+.layers .pick[aria-pressed=true] { border-color: var(--accent); background: var(--bg); }
+.layers .pick.invalid { color: var(--danger); }
+
+/* Properties */
+.props .grid2 { gap: 0 10px; }
+.props textarea { width: 100%; min-height: 60px; resize: vertical; padding: 7px 10px; font: inherit; color: var(--text); background: var(--input); border: 1px solid var(--border); border-radius: 7px; }
+.props textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+.props .chips { margin: 2px 0 10px; }
+.props .chip { cursor: pointer; font-size: 12px; padding: 3px 8px; }
+.props .check { margin-bottom: 10px; font-size: 13px; color: var(--text); }
+.props .actions { flex-wrap: wrap; justify-content: flex-start; }
