@@ -18,7 +18,7 @@ public sealed class WeatherWidget(WeatherCache cache, TimeSpan? maxWait = null) 
     public IReadOnlyList<WidgetSetting> SharedSettings => WeatherSettings.Shared;
     public IReadOnlyList<WidgetSetting> OwnSettings => WeatherSettings.Own;
 
-    public async Task<WidgetDrawing> PrepareAsync(WidgetContext context, CancellationToken ct)
+    public async Task<PreparedWidget> PrepareAsync(WidgetContext context, CancellationToken ct)
     {
         if (WeatherSettings.PlaceOf(context.Shared, context.Own) is not { } place) return Message("Choose a place");
         var data = context.MayWait
@@ -34,11 +34,11 @@ public sealed class WeatherWidget(WeatherCache cache, TimeSpan? maxWait = null) 
         var asOf = context.Now - data.FetchedAt > late
             ? "as of " + WeatherView.LocalTime(data, data.FetchedAt).ToString("HH:mm", CultureInfo.InvariantCulture)
             : null;
-        return (canvas, box) => WeatherDrawing.Draw(canvas, box, view, parts, asOf);
+        return new((canvas, box) => WeatherDrawing.Draw(canvas, box, view, parts, asOf));
     }
 
-    private static WidgetDrawing Message(string message) =>
-        (canvas, box) => WeatherDrawing.DrawMessage(canvas, box, message);
+    private static PreparedWidget Message(string message) =>
+        new((canvas, box) => WidgetCanvas.Message(canvas, box, message));
 
     private static WeatherUnits Units(JsonObject shared) => new(
         shared["temperature"]!.GetValue<string>(), shared["wind"]!.GetValue<string>(), shared["pressure"]!.GetValue<string>());

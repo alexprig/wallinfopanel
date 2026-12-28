@@ -39,11 +39,14 @@ public sealed class FakeWidget : IWidget
     public bool LeftHalfOnly { get; set; }
     public WidgetContext? Last { get; private set; }
 
-    public Task<WidgetDrawing> PrepareAsync(WidgetContext context, CancellationToken ct)
+    /// <summary>When it says that it changes next.</summary>
+    public DateTimeOffset? NextChange { get; set; }
+
+    public Task<PreparedWidget> PrepareAsync(WidgetContext context, CancellationToken ct)
     {
         Last = context;
         if (ThrowInPrepare) throw new InvalidOperationException("prepare failed");
-        return Task.FromResult<WidgetDrawing>(Draw);
+        return Task.FromResult(new PreparedWidget(Draw, NextChange));
     }
 
     private void Draw(SKCanvas canvas, SKRect box)
@@ -346,4 +349,61 @@ public class WidgetTests : IDisposable
         var res = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path) { Content = method == "GET" ? null : Json("{}") });
         Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
     }
+
+    [Fact]
+    public async Task Widget_GetsThePanelsTimeZone()
+    {
+        var token = await _app.CreateDeviceAsync("hall", new { timeZone = "Asia/Tokyo" });
+        await _app.SetBoardAsync("hall", Fake());
+        using var device = _app.Device(token);
+        await device.GetAsync("/api/panel/hall");
+        Assert.Equal("Asia/Tokyo", _fake.Last!.TimeZone.Id);
+    }
+
+    [Theory]
+    [InlineData(5, "360")]     // the change and a minute more, because the panel's timer isn't exact
+    [InlineData(20, null)]     // the regular wake after 15 minutes comes first
+    [InlineData(null, null)]
+    public async Task NextChange_OfAWidget_MovesTheWake(int? minutes, string? nextInterval)
+    {
+        if (minutes is { } m) _fake.NextChange = _app.Time.Now.AddMinutes(m);
+        var token = await _app.CreateDeviceAsync("hall", new { intervalSeconds = 900 });
+        await _app.SetBoardAsync("hall", Fake(), Fake());
+        using var device = _app.Device(token);
+        var res = await device.GetAsync("/api/panel/hall");
+        Assert.Equal(nextInterval, res.Headers.TryGetValues("X-Next-Interval", out var v) ? v.Single() : null);
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", true)]
+    [InlineData("null", false)]
+    [InlineData("\"true\"", false)]
+    [InlineData("1", false)]
+    public void Toggle_IsTrueOrFalse(string json, bool valid) =>
+        Assert.Equal(valid, new WidgetSetting("t", "T", SettingKind.Toggle, true).Error(JsonNode.Parse(json)) is null);
+
+    public static TheoryData<string?, bool> Links => new()
+    {
+        { "", true },
+        { "https://example.test/a.ics?key=1", true },
+        { "http://192.168.1.5:8080/a.ics", true },
+        { "webcal://example.test/a.ics", true },
+        { "HTTPS://EXAMPLE.TEST/a.ics", true },
+        { null, false },
+        { "ftp://example.test/a.ics", false },
+        { "file:///etc/passwd", false },
+        { "/etc/passwd", false },
+        { "example.test/a.ics", false },
+        { "https://", false },
+        { "https://example.test/a b", false },
+        { "https://example.test/a\nb", false },
+        { "https://example.test/" + new string('a', 979), true },   // 1000 characters
+        { "https://example.test/" + new string('a', 980), false },
+    };
+
+    [Theory]
+    [MemberData(nameof(Links))]
+    public void Link_IsEmptyOrAnAddress(string? value, bool valid) =>
+        Assert.Equal(valid, new WidgetSetting("l", "L", SettingKind.Link, "").Error(value) is null);
 }

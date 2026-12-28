@@ -64,7 +64,7 @@ public class WeatherWidgetTests : IDisposable
             new Dictionary<string, byte[]>(), drawings);
 
     private static byte[] Message(string message) =>
-        Drawn(new() { [0] = (canvas, box) => WeatherDrawing.DrawMessage(canvas, box, message) }, Weather());
+        Drawn(new() { [0] = (canvas, box) => WidgetCanvas.Message(canvas, box, message) }, Weather());
 
     /// <summary>The weather of the test as it looks now.</summary>
     private byte[] Shown(string? asOf = null, WeatherUnits? units = null, IReadOnlyList<WeatherPart>? parts = null,
@@ -198,7 +198,7 @@ public class WeatherWidgetTests : IDisposable
 
         var body = await PanelAsync(Weather(Berlin), text);
 
-        Assert.Equal(Drawn(new() { [0] = (canvas, box) => WeatherDrawing.DrawMessage(canvas, box, "No data") }, Weather(), text), body);
+        Assert.Equal(Drawn(new() { [0] = (canvas, box) => WidgetCanvas.Message(canvas, box, "No data") }, Weather(), text), body);
         Assert.NotEqual(Message("No data"), body); // the text is there
         Assert.Equal(0, Source.Calls);
     }

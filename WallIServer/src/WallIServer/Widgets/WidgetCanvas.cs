@@ -1,0 +1,73 @@
+using SkiaSharp;
+using WallIServer.Boards;
+
+namespace WallIServer.Widgets;
+
+/// <summary>What all widgets draw with: the greys of the panel, texts and sharp lines.</summary>
+internal static class WidgetCanvas
+{
+    public static readonly SKColor Black = SKColors.Black;
+    public static readonly SKColor DarkGrey = new(85, 85, 85);
+    public static readonly SKColor LightGrey = new(170, 170, 170);
+
+    /// <summary>Height of digits and capitals, as a share of the font size.</summary>
+    public const float CapHeight = 0.714f;
+
+    /// <summary>One line in the middle of the box, instead of the content.</summary>
+    public static void Message(SKCanvas canvas, SKRect box, string message)
+    {
+        float size = Math.Min(15, box.Height * 0.7f);
+        Text(canvas, message, box.MidX, box.MidY + size * CapHeight / 2, size, Black,
+            align: SKTextAlign.Center, maxWidth: box.Width * 0.9f);
+    }
+
+    /// <summary>Text on the baseline y. Text wider than <paramref name="maxWidth"/> gets a smaller font.</summary>
+    /// <param name="spacing">Extra space between letters, as a share of the font size.</param>
+    public static void Text(SKCanvas canvas, string text, float x, float y, float size, SKColor color, bool bold = false,
+        SKTextAlign align = SKTextAlign.Left, float spacing = 0, float maxWidth = float.PositiveInfinity)
+    {
+        size = FittingSize(text, size, bold, spacing, maxWidth);
+        using var font = Font(size, bold);
+        using var paint = new SKPaint { Color = color, IsAntialias = true };
+        x -= align switch { SKTextAlign.Center => 0.5f, SKTextAlign.Right => 1f, _ => 0f } * Width(text, size, bold, spacing);
+        y = MathF.Round(y); // sharper letters
+        if (spacing == 0)
+        {
+            canvas.DrawText(text, x, y, SKTextAlign.Left, font, paint);
+            return;
+        }
+        foreach (char letter in text)
+        {
+            canvas.DrawText(letter.ToString(), x, y, SKTextAlign.Left, font, paint);
+            x += font.MeasureText(letter.ToString()) + spacing * size;
+        }
+    }
+
+    public static float FittingSize(string text, float size, bool bold, float spacing, float maxWidth) =>
+        size * Math.Min(1, maxWidth / Width(text, size, bold, spacing));
+
+    public static float Width(string text, float size, bool bold, float spacing = 0)
+    {
+        using var font = Font(size, bold);
+        return font.MeasureText(text) + spacing * size * (text.Length - 1);
+    }
+
+    private static SKFont Font(float size, bool bold) => new(bold ? BoardFonts.Bold : BoardFonts.Regular, size)
+    {
+        Edging = SKFontEdging.Antialias,
+        Subpixel = true,
+    };
+
+    /// <summary>On whole pixels, so that it doesn't fade into the next lighter grey.</summary>
+    public static void HorizontalLine(SKCanvas canvas, float left, float right, float y, float scale, SKColor color)
+    {
+        y = MathF.Round(y);
+        Rectangle(canvas, MathF.Round(left), y, MathF.Round(right), y + Math.Max(1, MathF.Round(scale)), color);
+    }
+
+    public static void Rectangle(SKCanvas canvas, float left, float top, float right, float bottom, SKColor color)
+    {
+        using var paint = new SKPaint { Color = color, IsAntialias = false };
+        canvas.DrawRect(new SKRect(left, top, right, bottom), paint);
+    }
+}

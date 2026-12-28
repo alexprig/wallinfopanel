@@ -7,8 +7,13 @@ namespace WallIServer.Widgets;
 public delegate void WidgetDrawing(SKCanvas canvas, SKRect box);
 
 /// <summary>What a widget draws from: its settings (defaults filled in) and the time.</summary>
+/// <param name="TimeZone">The panel's time zone.</param>
 /// <param name="MayWait">True for the editor, false for the panel: then nothing slow may be waited for.</param>
-public sealed record WidgetContext(JsonObject Shared, JsonObject Own, DateTimeOffset Now, bool MayWait);
+public sealed record WidgetContext(JsonObject Shared, JsonObject Own, DateTimeOffset Now, TimeZoneInfo TimeZone, bool MayWait);
+
+/// <summary>A widget that is ready to be drawn.</summary>
+/// <param name="NextChange">When the panel should wake up to show it anew, or null when it needn't.</param>
+public sealed record PreparedWidget(WidgetDrawing Draw, DateTimeOffset? NextChange = null);
 
 /// <summary>A kind of widget that can be placed on boards.</summary>
 public interface IWidget
@@ -27,5 +32,5 @@ public interface IWidget
     IReadOnlyList<WidgetSetting> OwnSettings { get; }
 
     /// <summary>Collects what is needed and returns the drawing. Called for several copies at once.</summary>
-    Task<WidgetDrawing> PrepareAsync(WidgetContext context, CancellationToken ct);
+    Task<PreparedWidget> PrepareAsync(WidgetContext context, CancellationToken ct);
 }

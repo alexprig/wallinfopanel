@@ -3,7 +3,7 @@ namespace WallIServer.Widgets.Weather;
 /// <summary>The weather of one place. Always °C, m/s and hPa; units are converted when drawing.</summary>
 /// <param name="TimeZone">IANA time zone of the place.</param>
 public sealed record WeatherData(DateTimeOffset FetchedAt, string TimeZone, CurrentWeather Current,
-    IReadOnlyList<HourWeather> Hours, IReadOnlyList<DayWeather> Days);
+    IReadOnlyList<HourWeather> Hours, IReadOnlyList<DayWeather> Days) : IFetchedData;
 
 /// <summary>The weather now. <c>Code</c> is the WMO weather code.</summary>
 public sealed record CurrentWeather(double Temperature, double FeelsLike, int Humidity, int Code, bool IsDay,
