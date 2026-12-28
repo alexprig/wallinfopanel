@@ -64,9 +64,11 @@ internal static partial class CalendarReader
         StringBuilder? text = null;  // of the event that is being read
         int inner = 0;               // depth inside it, e.g. in an alarm
         bool refused = false;
-        foreach (var raw in FoldedLine().Replace(ics, "").Split('\n'))
+        // The library also takes a lone \r as a line break, so nothing may hide behind one.
+        var lines = FoldedLine().Replace(ics.Replace("\r\n", "\n").Replace('\r', '\n'), "").Split('\n');
+        foreach (var raw in lines)
         {
-            var line = raw.TrimEnd('\r', ' ');
+            var line = raw.TrimEnd(' ');
             int end = line.AsSpan().IndexOfAny(':', ';');
             if (end < 0) continue;
             var name = line[..end].ToUpperInvariant();
@@ -176,7 +178,7 @@ internal static partial class CalendarReader
         return days * perDay + SearchCost;
     });
 
-    [GeneratedRegex(@"\r?\n[ \t]")]
+    [GeneratedRegex(@"\n[ \t]")]
     private static partial Regex FoldedLine();
 
     [GeneratedRegex(@";TZID=(?:""(?<id>[^""\r\n]*)""|(?<id>[^"":;\r\n]*))", RegexOptions.IgnoreCase)]

@@ -157,6 +157,14 @@ public class CalendarReaderTests
     public void VeryLongRules_AreRefused() => AssertOnlyGood(Read(Good,
         Event("SUMMARY:Long\nDTSTART:20261121T000000Z\nRRULE:FREQ=DAILY;BYMONTHDAY=" + string.Join(',', Enumerable.Repeat("21", 200)))));
 
+    [Fact]
+    public void LoneCarriageReturns_AreLineBreaksToo()
+    {
+        var rule = "RRULE:FREQ=DAILY;BYMONTHDAY=" + string.Join(',', Enumerable.Repeat("21", 200));
+        Assert.Empty(CalendarReader.Read("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:20261121T000000Z\r\n"
+            + $"SUMMARY:x\r{rule}\r\nEND:VEVENT\r\nEND:VCALENDAR", Now)); // the long rule is seen, and refused
+    }
+
     [Theory]
     [InlineData("20200221T120000Z", "FREQ=HOURLY;BYMONTH=11;BYMONTHDAY=21;BYHOUR=12")] // long searches that do end
     [InlineData("20001121T120000Z", "FREQ=DAILY;BYMONTH=11;BYMONTHDAY=21")]
