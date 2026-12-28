@@ -3,6 +3,7 @@ using WallIServer.Boards;
 using WallIServer.Endpoints;
 using WallIServer.Security;
 using WallIServer.Storage;
+using WallIServer.Widgets;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -16,6 +17,8 @@ builder.Services.AddSingleton<DeviceStore>();
 builder.Services.AddSingleton<PictureStore>();
 builder.Services.AddSingleton<IParameterSource, ClockParameters>();
 builder.Services.AddSingleton<ParameterCatalog>();
+builder.Services.AddSingleton<WidgetCatalog>();
+builder.Services.AddSingleton<WidgetSettingsStore>();
 builder.Services.AddSingleton<BoardService>();
 builder.Services.AddSingleton<AdminApiKeyFilter>();
 builder.Services.AddProblemDetails();
@@ -40,6 +43,7 @@ app.MapPanelEndpoint();
 app.MapServerInfoEndpoint();
 app.MapAdminEndpoints();
 app.MapBoardEndpoints();
+app.MapWidgetEndpoints();
 
 app.Run();
 

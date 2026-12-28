@@ -1,5 +1,6 @@
 using SkiaSharp;
 using WallIServer.Imaging;
+using WallIServer.Widgets;
 
 namespace WallIServer.Boards;
 
@@ -14,7 +15,11 @@ public static class BoardRenderer
     private static readonly SKSamplingOptions Sampling = new(SKFilterMode.Linear, SKMipmapMode.Linear);
 
     /// <param name="pictures">Encoded pictures by id. A missing or broken one is drawn as an empty frame.</param>
-    public static byte[] Render(Board board, IReadOnlyDictionary<string, Parameter> parameters, IReadOnlyDictionary<string, byte[]> pictures)
+    /// <param name="widgets">
+    /// Widget drawings by the index of their component. A missing or throwing one is drawn as an empty frame.
+    /// </param>
+    public static byte[] Render(Board board, IReadOnlyDictionary<string, Parameter> parameters, IReadOnlyDictionary<string, byte[]> pictures,
+        IReadOnlyDictionary<int, WidgetDrawing>? widgets = null)
     {
         var levels = new byte[Gray2.PixelCount];
         Array.Fill(levels, Gray2.White);
@@ -22,8 +27,9 @@ public static class BoardRenderer
         using var canvas = new SKCanvas(layer);
         var drawnPictures = DrawPictures(board, pictures, layer, canvas);
 
-        foreach (var component in board.Components)
+        for (int index = 0; index < board.Components.Count; index++)
         {
+            var component = board.Components[index];
             canvas.Clear(SKColors.Transparent);
             canvas.Save();
             switch (component)
@@ -35,11 +41,19 @@ public static class BoardRenderer
                     else ApplyMask(layer, levels, (byte)text.Level);
                     break;
                 case ImageComponent image when drawnPictures.TryGetValue(image, out var drawn):
-                    for (int i = 0; i < levels.Length; i++)
-                        if (drawn[i] != Untouched) levels[i] = drawn[i];
+                    Paste(drawn, levels);
                     break;
                 case ImageComponent image:
                     DrawEmptyFrame(canvas, image);
+                    ApplyMask(layer, levels, Gray2.Black);
+                    break;
+                case WidgetComponent widget:
+                    if (widgets?.GetValueOrDefault(index) is { } drawing && TryDrawWidget(canvas, layer, widget, drawing) is { } pixels)
+                    {
+                        Paste(pixels, levels);
+                        break;
+                    }
+                    DrawEmptyFrame(canvas, widget);
                     ApplyMask(layer, levels, Gray2.Black);
                     break;
             }
@@ -48,7 +62,7 @@ public static class BoardRenderer
         return Gray2.Pack(levels);
     }
 
-    /// <summary>Marks pixels that a picture doesn't cover.</summary>
+    /// <summary>Marks pixels that a picture or widget doesn't cover.</summary>
     private const byte Untouched = 0xFF;
 
     /// <summary>
@@ -108,7 +122,41 @@ public static class BoardRenderer
         canvas.DrawImage(picture, dest, Sampling, paint);
     }
 
-    private static void DrawEmptyFrame(SKCanvas canvas, ImageComponent c)
+    /// <summary>
+    /// The levels of a widget, or null when its drawing throws; then the layer is left empty.
+    /// Soft edges snap to the 4 levels.
+    /// </summary>
+    private static byte[]? TryDrawWidget(SKCanvas canvas, SKBitmap layer, WidgetComponent c, WidgetDrawing drawing)
+    {
+        int saved = canvas.Save();
+        try
+        {
+            canvas.ClipRect(Box(c));
+            if (c.Background is { } level)
+            {
+                byte grey = Gray2.LevelToGrey[level];
+                canvas.Clear(new SKColor(grey, grey, grey)); // only inside the clip
+            }
+            drawing(canvas, Box(c));
+            canvas.RestoreToCount(saved); // also closes what the widget left open
+            return ToLevels(layer, dither: false);
+        }
+        catch (Exception) // the caller of Render logs it
+        {
+            canvas.RestoreToCount(saved);
+            canvas.Clear(SKColors.Transparent);
+            return null;
+        }
+    }
+
+    /// <summary>Copies the covered pixels.</summary>
+    private static void Paste(byte[] drawn, byte[] levels)
+    {
+        for (int i = 0; i < levels.Length; i++)
+            if (drawn[i] != Untouched) levels[i] = drawn[i];
+    }
+
+    private static void DrawEmptyFrame(SKCanvas canvas, BoardComponent c)
     {
         using var paint = new SKPaint { Color = SKColors.Black, IsAntialias = false, Style = SKPaintStyle.Stroke, StrokeWidth = 1 };
         float left = c.X + 0.5f, top = c.Y + 0.5f, right = c.X + c.W - 0.5f, bottom = c.Y + c.H - 0.5f;

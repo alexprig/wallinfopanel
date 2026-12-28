@@ -3,6 +3,7 @@ using WallIServer.Boards;
 using WallIServer.Imaging;
 using WallIServer.Security;
 using WallIServer.Storage;
+using WallIServer.Widgets;
 
 namespace WallIServer.Endpoints;
 
@@ -53,7 +54,7 @@ public static class BoardEndpoints
         }
     }
 
-    private static async Task<IResult> SaveBoardAsync(string id, HttpRequest request, DeviceStore store, PictureStore pictures, TimeProvider time, CancellationToken ct)
+    private static async Task<IResult> SaveBoardAsync(string id, HttpRequest request, DeviceStore store, PictureStore pictures, WidgetCatalog widgets, TimeProvider time, CancellationToken ct)
     {
         if (!DeviceStore.IsValidId(id)) return AdminEndpoints.DeviceNotFound(id);
         var (board, errors) = await ReadBoardAsync(request, ct);
@@ -64,7 +65,7 @@ public static class BoardEndpoints
         {
             var device = await store.LoadAsync(id, ct);
             if (device is null) return AdminEndpoints.DeviceNotFound(id);
-            CheckPictures(board, pictures, errors);
+            CheckReferences(board, pictures, widgets, errors);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
 
             await store.SaveBoardAsync(id, board, ct);
@@ -74,12 +75,12 @@ public static class BoardEndpoints
         }
     }
 
-    private static async Task<IResult> PreviewAsync(string id, HttpRequest request, DeviceStore store, PictureStore pictures, BoardService boards, CancellationToken ct)
+    private static async Task<IResult> PreviewAsync(string id, HttpRequest request, DeviceStore store, PictureStore pictures, WidgetCatalog widgets, BoardService boards, CancellationToken ct)
     {
         if (!DeviceStore.IsValidId(id)) return AdminEndpoints.DeviceNotFound(id);
         var (board, errors) = await ReadBoardAsync(request, ct);
         if (board is null) return Results.ValidationProblem(errors);
-        CheckPictures(board, pictures, errors);
+        CheckReferences(board, pictures, widgets, errors);
         if (errors.Count > 0) return Results.ValidationProblem(errors);
 
         DeviceRecord? device;
@@ -187,20 +188,32 @@ public static class BoardEndpoints
         {
             var path = (ex as JsonException)?.Path;
             var key = string.IsNullOrEmpty(path) || path == "$" ? "board" : path.TrimStart('$', '.');
-            return (null, new() { [key] = ["This is not a valid board value. Every component needs a type: text or image."] });
+            return (null, new() { [key] = ["This is not a valid board value. Every component needs a type: text, image or widget."] });
         }
     }
 
-    private static void CheckPictures(Board board, PictureStore pictures, Dictionary<string, string[]> errors)
+    /// <summary>Checks what the board names: its pictures, its widgets and their settings.</summary>
+    private static void CheckReferences(Board board, PictureStore pictures, WidgetCatalog widgets, Dictionary<string, string[]> errors)
     {
         if (errors.Count > 0) return;
         for (int i = 0; i < board.Components.Count; i++)
-            if (board.Components[i] is ImageComponent image && !pictures.Exists(image.PictureId))
-                errors[$"components[{i}].pictureId"] = [$"Picture '{image.PictureId}' does not exist."];
+            switch (board.Components[i])
+            {
+                case ImageComponent image when !pictures.Exists(image.PictureId):
+                    errors[$"components[{i}].pictureId"] = [$"Picture '{image.PictureId}' does not exist."];
+                    break;
+                case WidgetComponent c when widgets.Find(c.Widget) is { } widget:
+                    foreach (var error in WidgetCatalog.Validate(widget.OwnSettings, c.Settings, $"components[{i}].settings"))
+                        errors.Add(error.Key, error.Value);
+                    break;
+                case WidgetComponent c:
+                    errors[$"components[{i}].widget"] = [$"Widget '{c.Widget}' does not exist."];
+                    break;
+            }
     }
 
     private static async Task<IResult> PngAsync(DeviceRecord device, Board board, BoardService boards, CancellationToken ct) =>
-        Results.File(PngPreview.Render((await boards.RenderAsync(device, board, ct)).Body), "image/png");
+        Results.File(PngPreview.Render((await boards.RenderAsync(device, board, mayWait: true, ct)).Body), "image/png");
 
     private static IResult BoardJson(Board board) => Results.Json(board, Board.JsonOptions);
 

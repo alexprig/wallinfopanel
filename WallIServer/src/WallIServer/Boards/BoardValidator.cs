@@ -52,6 +52,13 @@ public static class BoardValidator
                     if (string.IsNullOrEmpty(p.PictureId)) errors[$"{key}.pictureId"] = ["pictureId is required."];
                     Range(key, "rotation", p.Rotation, 0, 359);
                     break;
+                case WidgetComponent w:
+                    // The widget type and its settings are checked by the API, not here: a saved board
+                    // must still load when a widget is gone or has changed.
+                    if (string.IsNullOrEmpty(w.Widget)) errors[$"{key}.widget"] = ["widget is required."];
+                    if (w.Settings is null) errors[$"{key}.settings"] = ["settings must be an object."];
+                    if (w.Background is { } fill) Range(key, "background", fill, Gray2.Black, Gray2.White);
+                    break;
             }
         }
         return errors;
