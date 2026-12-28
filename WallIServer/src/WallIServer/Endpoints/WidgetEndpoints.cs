@@ -2,10 +2,11 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using WallIServer.Security;
 using WallIServer.Widgets;
+using WallIServer.Widgets.Weather;
 
 namespace WallIServer.Endpoints;
 
-/// <summary>Widgets and their shared settings, guarded by <c>X-Api-Key</c>.</summary>
+/// <summary>Widgets, their shared settings and the place search, guarded by <c>X-Api-Key</c>.</summary>
 public static class WidgetEndpoints
 {
     public sealed record WidgetResponse(string Type, string Name, int DefaultWidth, int DefaultHeight,
@@ -25,7 +26,32 @@ public static class WidgetEndpoints
             .WithSummary("Replace a widget's shared settings; returns them with defaults.")
             .Accepts<JsonObject>("application/json").ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
+
+        app.MapGet("/api/places", SearchPlacesAsync)
+            .AddEndpointFilter<AdminApiKeyFilter>()
+            .WithTags("Widgets").WithName("SearchPlaces")
+            .WithSummary("Places whose name matches the query (2 to 100 characters).")
+            .Produces<IReadOnlyList<PlaceResult>>().ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
         return app;
+    }
+
+    private static async Task<IResult> SearchPlacesAsync(string? query, IWeatherSource weather, ILogger<IWeatherSource> log, CancellationToken ct)
+    {
+        query = query?.Trim() ?? "";
+        if (query.Length is < 2 or > 100)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["query"] = ["Type 2 to 100 characters."] });
+        try
+        {
+            return Results.Ok(await weather.SearchAsync(query, ct));
+        }
+        catch (WeatherException ex)
+        {
+            log.LogWarning(ex, "The place search failed");
+            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "Bad gateway",
+                detail: "The place search can't be reached.");
+        }
     }
 
     private static async Task<IResult> ListAsync(WidgetCatalog catalog, WidgetSettingsStore store, CancellationToken ct)

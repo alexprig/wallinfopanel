@@ -4,6 +4,7 @@ using WallIServer.Endpoints;
 using WallIServer.Security;
 using WallIServer.Storage;
 using WallIServer.Widgets;
+using WallIServer.Widgets.Weather;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -20,6 +21,10 @@ builder.Services.AddSingleton<ParameterCatalog>();
 builder.Services.AddSingleton<WidgetCatalog>();
 builder.Services.AddSingleton<WidgetSettingsStore>();
 builder.Services.AddSingleton<BoardService>();
+builder.Services.AddHttpClient(OpenMeteoClient.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddSingleton<IWeatherSource, OpenMeteoClient>();
+builder.Services.AddSingleton<WeatherCache>();
+builder.Services.AddHostedService<WeatherRefresher>();
 builder.Services.AddSingleton<AdminApiKeyFilter>();
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
