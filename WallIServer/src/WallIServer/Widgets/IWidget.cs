@@ -26,6 +26,6 @@ public interface IWidget
     /// <summary>One set for each copy on a board.</summary>
     IReadOnlyList<WidgetSetting> OwnSettings { get; }
 
-    /// <summary>Collects what is needed and returns the drawing.</summary>
+    /// <summary>Collects what is needed and returns the drawing. Called for several copies at once.</summary>
     Task<WidgetDrawing> PrepareAsync(WidgetContext context, CancellationToken ct);
 }
