@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace WallIServer.Widgets.Calendar;
 
 /// <summary>Today's events of shared calendars, and those of the next days.</summary>
@@ -31,6 +33,24 @@ public sealed class CalendarWidget(CalendarCache cache, TimeSpan? maxWait = null
         var view = CalendarView.Create([.. usable.SelectMany(c => c.Events).Distinct()], options, context.Now, context.TimeZone);
         int missing = links.Count - usable.Count;
         return new((canvas, box) => CalendarDrawing.Draw(canvas, box, view, options.TwelveHours, options.StrikePassed, missing), view.NextChange);
+    }
+
+    public async Task<IReadOnlyList<WidgetProblem>> FindProblemsAsync(JsonObject own, CancellationToken ct)
+    {
+        var messages = await Task.WhenAll(CalendarSettings.AsSaved(own).Select(link => ProblemOfAsync(link, ct)));
+        return [.. messages.Index().Where(m => m.Item is not null).Select(m => new WidgetProblem("link", m.Index, m.Item!))];
+    }
+
+    private async Task<string?> ProblemOfAsync(string link, CancellationToken ct)
+    {
+        if (link.Length == 0) return null;
+        var data = await cache.ReadOrFetchAsync(link, _maxWait, ct);
+        return cache.FailureOf(link) switch
+        {
+            CalendarException failure => failure.Message,
+            not null => "The calendar can't be loaded. The server's log says why.",
+            null => data is null ? "The calendar is still loading." : null,
+        };
     }
 
     private static PreparedWidget Message(string message) =>

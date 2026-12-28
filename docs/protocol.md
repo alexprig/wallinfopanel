@@ -176,8 +176,9 @@ All admin endpoints require the header `X-Api-Key: <WallIServer:AdminApiKey>`.
 | GET | `/api/pictures/{id}` | — | PNG |
 | DELETE | `/api/pictures/{id}` | — | 204. **409** while a board uses it |
 | GET | `/api/parameters` | `device` (optional id, for its time zone) | `[{name, type, value, defaultFormat}]` |
-| GET | `/api/widgets` | — | `[{type, name, defaultWidth, defaultHeight, credit, creditUrl, sharedSettings, ownSettings, shared}]`: the widgets, their settings (`{name, label, kind, default, options, hint}`; `kind` is `choice`, `flags` or `place`) and the current shared values |
+| GET | `/api/widgets` | — | `[{type, name, defaultWidth, defaultHeight, credit, creditUrl, sharedSettings, ownSettings, shared}]`: the widgets, their settings (`{name, label, kind, default, options, hint}`; `kind` is `choice`, `flags`, `place`, `toggle` or `links`) and the current shared values |
 | PUT | `/api/widgets/{type}/settings` | JSON with the widget's shared settings; those left out get their defaults | all shared settings. 400 names the setting, 404 for an unknown widget |
+| POST | `/api/widgets/{type}/problems` | JSON with the own settings of a copy | `[{setting, index, message}]`: entries that can't be loaded, such as calendar links, and why. May take up to 5 s. 400 and 404 as above |
 | GET | `/api/places` | `query` (2 … 100 characters) | `[{name, region, latitude, longitude}]` from the place search. 400 for a query outside 2 … 100 characters, 502 if the search can't be reached |
 | GET | `/api/server-info` | — (**no key**, public) | `{addresses: string[], port: number}`: the server's private (RFC 1918) LAN IPv4 addresses and listening port. Never reports public/VPN addresses |
 

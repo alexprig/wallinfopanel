@@ -66,8 +66,10 @@
 .group-label { font-weight: 600; font-size: 13px; }
 [data-setting] .check { margin: 0; font-size: 13px; color: var(--text); }
 .links { display: grid; gap: 6px; }
-.link-row { display: flex; align-items: center; gap: 6px; }
+.link-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .link-row input { flex: 1; min-width: 0; }
+.link-row .err { flex-basis: 100%; }
+.link-row .err:empty { display: none; }
 .place-now { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .place-name { min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
 .places { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 7px; }

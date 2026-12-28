@@ -299,11 +299,24 @@ public class CalendarFetchTests : IDisposable
         Assert.Equal("Käse · Сыр", Assert.Single((await Client.FetchAsync(Link, default)).Events).Title);
     }
 
+    [Theory]
+    [InlineData("https://calendar.google.com/calendar/u/0?cid=YWJjQGdtYWlsLmNvbQ", 404, "secret address in iCal format")]
+    [InlineData(Link, 404, "no calendar at this address")]
+    [InlineData(Link, 403, "isn't shared")]
+    [InlineData(Link, 500, "HTTP 500")]
+    [InlineData(Link, 200, "web page")]
+    public async Task Failures_AreExplained(string link, int status, string reason)
+    {
+        _web.Answer = () => new((HttpStatusCode)status) { Content = new StringContent("<html>") };
+        var failure = await Assert.ThrowsAsync<CalendarException>(() => Client.FetchAsync(link, default));
+        Assert.Contains(reason, failure.Message);
+    }
+
     [Fact]
     public async Task TooMuchData_IsRefused()
     {
         _web.Answer = () => new(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[CalendarClient.MaxBytes + 1]) };
-        await Assert.ThrowsAsync<CalendarException>(() => Client.FetchAsync(Link, default));
+        Assert.Contains("10 MB", (await Assert.ThrowsAsync<CalendarException>(() => Client.FetchAsync(Link, default))).Message);
     }
 
     [Fact]

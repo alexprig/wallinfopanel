@@ -27,5 +27,5 @@ public interface ICalendarSource
     Task<CalendarData> FetchAsync(string link, CancellationToken ct);
 }
 
-/// <summary>A calendar can't be fetched or read. The message never holds the link or the events: it is logged.</summary>
+/// <summary>A calendar can't be fetched or read. The message is shown in the editor and logged, so it never holds the link or the events.</summary>
 public sealed class CalendarException(string message) : Exception(message);

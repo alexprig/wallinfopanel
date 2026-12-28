@@ -171,4 +171,42 @@ public class CalendarWidgetTests : IDisposable
         Assert.Equal(Shown(missing: 1), await (await PollAsync(null, Calendars(Link, "https://calendar.test/b.ics"))).Content.ReadAsByteArrayAsync());
         Assert.NotEqual(Shown(), Shown(missing: 1));
     }
+
+    private async Task<JsonElement> ProblemsAsync(string settings, HttpStatusCode status = HttpStatusCode.OK, string type = "calendar")
+    {
+        var res = await _admin.PostAsync($"/api/widgets/{type}/problems", new StringContent(settings, Encoding.UTF8, "application/json"));
+        Assert.Equal(status, res.StatusCode);
+        return await res.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    [Fact]
+    public async Task Problems_NameTheLinkAndTheReason()
+    {
+        await PreviewAsync(Calendar());
+        _app.Calendar.Failure = new CalendarException("It is private.");
+
+        var problem = Assert.Single((await ProblemsAsync($$"""{"link":["{{Link}}","","https://calendar.test/b.ics"]}""")).EnumerateArray());
+
+        Assert.Equal(("link", 2, "It is private."), (problem.GetProperty("setting").GetString(), problem.GetProperty("index").GetInt32(), problem.GetProperty("message").GetString()));
+    }
+
+    [Fact]
+    public async Task Problems_EndWhenTheCalendarLoads()
+    {
+        _app.Calendar.Failure = new CalendarException("down");
+        Assert.Single((await ProblemsAsync($$"""{"link":"{{Link}}"}""")).EnumerateArray());
+        _app.Calendar.Failure = null;
+        _app.Time.Now += TimeSpan.FromMinutes(3);
+        Assert.Empty((await ProblemsAsync($$"""{"link":"{{Link}}"}""")).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Problems_OfOtherRequests()
+    {
+        Assert.Empty((await ProblemsAsync("{}")).EnumerateArray());
+        Assert.Empty((await ProblemsAsync("{}", type: "weather")).EnumerateArray());
+        await ProblemsAsync("""{"link":"nonsense"}""", HttpStatusCode.BadRequest);
+        await ProblemsAsync("[]", HttpStatusCode.BadRequest);
+        await ProblemsAsync("{}", HttpStatusCode.NotFound, "nothing");
+    }
 }

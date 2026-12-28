@@ -31,7 +31,7 @@ public abstract class WidgetDataCache<TQuery, TData>(string type, TimeSpan shown
 
     private readonly string _root = Path.Combine(devices.DataRoot, "widgets", type);
     private readonly ConcurrentDictionary<string, TData> _memory = new();
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _failed = new();
+    private readonly ConcurrentDictionary<string, (DateTimeOffset At, Exception Reason)> _failed = new();
     private readonly Dictionary<string, Task> _fetches = []; // also the lock for itself
 
     /// <summary>The name of the query's file, also used in the log.</summary>
@@ -69,6 +69,9 @@ public abstract class WidgetDataCache<TQuery, TData>(string type, TimeSpan shown
         catch (TimeoutException) { }
         return await ReadAsync(query, ct);
     }
+
+    /// <summary>Why the last fetch failed, or null when it worked or there was none since the start.</summary>
+    public Exception? FailureOf(TQuery query) => _failed.TryGetValue(KeyOf(query), out var failure) ? failure.Reason : null;
 
     /// <summary>Fetches when the stored data is missing or at least that old. A failure keeps what is stored.</summary>
     public async Task RefreshAsync(TQuery query, TimeSpan maxAge, CancellationToken ct)
@@ -112,7 +115,7 @@ public abstract class WidgetDataCache<TQuery, TData>(string type, TimeSpan shown
             if (_fetches.TryGetValue(key, out var running)) return running;
             var now = time.GetUtcNow();
             if (_memory.TryGetValue(key, out var data) && now - data.FetchedAt < maxAge) return Task.CompletedTask;
-            if (_failed.TryGetValue(key, out var failedAt) && now - failedAt < Pause) return Task.CompletedTask;
+            if (_failed.TryGetValue(key, out var failure) && now - failure.At < Pause) return Task.CompletedTask;
             // On another thread, so that it can't finish before it is listed.
             return _fetches[key] = Task.Run(() => FetchAndStoreAsync(query, key));
         }
@@ -132,7 +135,7 @@ public abstract class WidgetDataCache<TQuery, TData>(string type, TimeSpan shown
         catch (OperationCanceledException) when (stopping.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            _failed[key] = time.GetUtcNow();
+            _failed[key] = (time.GetUtcNow(), ex);
             log.LogWarning(ex, "{Widget} {Key}: fetching or storing failed", type, key);
         }
         finally

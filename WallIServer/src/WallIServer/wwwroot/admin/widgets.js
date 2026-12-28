@@ -40,6 +40,16 @@
     }
   }
 
+  /** Puts problems ([{ setting, index, message }]) next to the entries of lists, such as links. */
+  function showProblems(nodes, problems) {
+    for (const node of nodes) {
+      const filled = [...node.querySelectorAll('.link-row')].filter((row) => row.querySelector('input').value.trim());
+      for (const slot of node.querySelectorAll('[data-slot=problem]')) slot.textContent = '';
+      for (const p of problems)
+        if (p.setting === node.dataset.setting && filled[p.index]) filled[p.index].querySelector('[data-slot=problem]').textContent = p.message;
+    }
+  }
+
   // ------------------------------------------------------------------ kinds of settings
 
   const KINDS = { choice: choiceInput, flags: flagsInput, place: placeInput, toggle: toggleInput, links: linksInput };
@@ -104,13 +114,17 @@
         e.preventDefault();            // it must not submit the form
         report();
       });
+      const problem = el('small', { className: 'err' });
+      problem.dataset.slot = 'problem';
+      problem.setAttribute('role', 'status');
+      input.addEventListener('input', () => { problem.textContent = ''; }); // it was about the old link
       const row = el('div', { className: 'link-row' }, input, el('button', { type: 'button', className: 'btn btn-small', textContent: '✕', title: 'Remove', onclick: () => {
         row.remove();
         if (!inputs().length) addRow('');
         number();
         report();
         add.focus();                   // the button that was pressed is gone
-      } }));
+      } }), problem);
       rows.append(row);
       number();
       return input;
@@ -187,5 +201,5 @@
       el('div', { className: 'place-now' }, current, useDefault), search, message, results);
   }
 
-  window.WalliWidgets = { settingInputs, showErrors };
+  window.WalliWidgets = { settingInputs, showErrors, showProblems };
 })();

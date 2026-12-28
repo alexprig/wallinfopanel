@@ -112,6 +112,7 @@
         previewImg.hidden = false;
         if (old.startsWith('blob:')) URL.revokeObjectURL(old);
         showErrors({});
+        loadProblems();
       } else {
         showErrors(await errorsFrom(res));
       }
@@ -261,6 +262,7 @@
       propsFor = c;
       props.replaceChildren(...(c ? buildProps(c) : [el('h2', { textContent: 'Nothing selected' }),
         el('p', { className: 'hint', textContent: 'Select something on the board to change it.' })]));
+      loadProblems();
     }
     if (!c) return;
     for (const input of props.querySelectorAll('[data-field]')) {
@@ -274,6 +276,21 @@
       if (slot) slot.textContent = message;
     }
     WalliWidgets.showErrors(props.querySelectorAll('[data-setting]'), settingErrors());
+  }
+
+  let latestCheck = 0;                 // answers to older checks are ignored
+
+  /** Shows which links of the selected widget can't be loaded, and why. Nothing else waits for it. */
+  async function loadProblems() {
+    const number = ++latestCheck, c = propsFor;
+    if (c?.type !== 'widget' || !widgets[c.widget]?.ownSettings.some((s) => s.kind === 'links')) return;
+    try {
+      const res = await sendJson('POST', `/api/widgets/${encodeURIComponent(c.widget)}/problems`, c.settings);
+      if (res.ok && number === latestCheck) {
+        const problems = await res.json();
+        if (number === latestCheck) WalliWidgets.showProblems(props.querySelectorAll('[data-setting]'), problems);
+      }
+    } catch { /* only a hint; the preview reports a lost server */ }
   }
 
   /** Messages for the selected widget's own settings: { place: '…' }. */

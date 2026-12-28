@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using Microsoft.AspNetCore.WebUtilities;
 
@@ -45,14 +46,25 @@ public sealed class CalendarClient(IHttpClientFactory http, TimeProvider time) :
         }
         catch (Exception ex) when (!ct.IsCancellationRequested) // HTTP errors, the timeout and too much data
         {
-            // Not the exception itself: it could name the address.
-            var reason = ex is HttpRequestException { StatusCode: { } status } ? $"HTTP {(int)status}"
-                : ex is HttpRequestException web ? web.HttpRequestError.ToString()
-                : ex.GetType().Name;
-            throw new CalendarException($"The calendar can't be fetched ({reason}).");
+            throw new CalendarException(Reason(ex, link)); // not the exception itself: it could name the address
         }
         var now = time.GetUtcNow();
         using var reader = new StreamReader(new MemoryStream(file), Encoding.UTF8);
         return new CalendarData(now, CalendarReader.Read(await reader.ReadToEndAsync(ct), now));
     }
+
+    private static string Reason(Exception ex, string link) => ex switch
+    {
+        HttpRequestException { StatusCode: HttpStatusCode.NotFound } when GoogleCalendarId(link) is not null =>
+            "Google can't find it (HTTP 404). If the calendar is private, use its secret address in iCal format, from the calendar's settings.",
+        HttpRequestException { StatusCode: HttpStatusCode.NotFound } => "There is no calendar at this address (HTTP 404).",
+        HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } web =>
+            $"The calendar isn't shared with everyone who has the link (HTTP {(int)web.StatusCode!}).",
+        HttpRequestException { StatusCode: { } status } => $"The calendar's server answered with an error (HTTP {(int)status}).",
+        HttpRequestException { HttpRequestError: HttpRequestError.ConfigurationLimitExceeded } =>
+            $"The calendar is larger than {MaxBytes / (1024 * 1024)} MB.",
+        HttpRequestException web => $"The calendar's server can't be reached ({web.HttpRequestError}).",
+        OperationCanceledException => "The calendar's server didn't answer in time.",
+        _ => $"The calendar can't be fetched ({ex.GetType().Name}).",
+    };
 }

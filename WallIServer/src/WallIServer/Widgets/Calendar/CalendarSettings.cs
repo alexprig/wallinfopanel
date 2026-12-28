@@ -24,11 +24,11 @@ public static class CalendarSettings
     ];
 
     /// <summary>The links that are set. A single one can be saved without a list.</summary>
-    public static IReadOnlyList<string> LinksOf(JsonObject own)
-    {
-        var links = own["link"] is JsonArray list ? list.Select(l => l!.GetValue<string>()) : [own["link"]!.GetValue<string>()];
-        return [.. links.Where(l => l.Length > 0).Distinct()];
-    }
+    public static IReadOnlyList<string> LinksOf(JsonObject own) => [.. AsSaved(own).Where(l => l.Length > 0).Distinct()];
+
+    /// <summary>All links in their places, with empty and repeated ones.</summary>
+    internal static IReadOnlyList<string> AsSaved(JsonObject own) =>
+        own["link"] is JsonArray list ? [.. list.Select(l => l!.GetValue<string>())] : [own["link"]!.GetValue<string>()];
 
     public static CalendarOptions OptionsOf(JsonObject own) => new(
         own["clock"]!.GetValue<string>() == "12", own["strikePassed"]!.GetValue<bool>(),

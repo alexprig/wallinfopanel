@@ -35,7 +35,7 @@ internal static partial class CalendarReader
         var started = Stopwatch.GetTimestamp();
         if (!ics.AsSpan().TrimStart().StartsWith("BEGIN:VCALENDAR", StringComparison.OrdinalIgnoreCase)
             || !ics.AsSpan().TrimEnd().EndsWith("END:VCALENDAR", StringComparison.OrdinalIgnoreCase))
-            throw new CalendarException("The answer is not a complete iCal calendar.");
+            throw new CalendarException("This is not a calendar, but perhaps a web page. Use the calendar's iCal address.");
         var events = Load(EventTexts(ics));
 
         var from = now.UtcDateTime.Date.AddDays(-DaysBefore);
@@ -45,7 +45,7 @@ internal static partial class CalendarReader
         foreach (var group in events.GroupBy(e => e.Uid))
         {
             if (result.Count >= MaxEntries) break;
-            if (Stopwatch.GetElapsedTime(started) > (maxTime ?? MaxTime)) throw new CalendarException("Reading the calendar takes too long.");
+            if (Stopwatch.GetElapsedTime(started) > (maxTime ?? MaxTime)) throw new CalendarException("The calendar takes too long to read.");
             if (group.Sum(e => Repeats(e, to)) > MaxRepeats) continue;
             try { result.AddRange(Entries([.. group], from, to)); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { } // the library throws many kinds
