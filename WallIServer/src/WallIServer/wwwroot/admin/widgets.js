@@ -19,9 +19,9 @@
       const value = setting.name in values ? values[setting.name] : setting.default;
       const node = KINDS[setting.kind](setting, value, (next) => onChange(setting.name, next), emptyPlace);
       node.dataset.setting = setting.name;
-      node.append(
-        setting.hint ? el('small', { className: 'hint', textContent: setting.hint }) : '',
-        el('small', { className: 'err' }));
+      const error = el('small', { className: 'err' });
+      error.dataset.slot = 'error';    // a failed search has the class err too
+      node.append(setting.hint ? el('small', { className: 'hint', textContent: setting.hint }) : '', error);
       return node;
     });
     showErrors(nodes, errors);
@@ -32,7 +32,7 @@
   function showErrors(nodes, errors) {
     for (const node of nodes) {
       const message = [].concat(errors[node.dataset.setting] ?? []).join(' ');
-      node.querySelector(':scope > .err').textContent = message;
+      node.querySelector('[data-slot=error]').textContent = message;
       for (const input of node.querySelectorAll('input, select')) {
         if (message) input.setAttribute('aria-invalid', 'true');
         else input.removeAttribute('aria-invalid');
