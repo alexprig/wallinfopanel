@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using Ical.Net;
@@ -18,11 +19,13 @@ internal static partial class CalendarReader
     private const int MaxTitleLength = 200, MaxEntriesPerEvent = 500, MaxEntries = 5000;
     /// <summary>Repeats to count from the first one until today: hourly for some 50 years.</summary>
     private const double MaxRepeats = 500_000;
+    private static readonly TimeSpan MaxTime = TimeSpan.FromSeconds(20);
     private static readonly EvaluationOptions Limits = new() { MaxUnmatchedIncrementsLimit = 50_000 };
 
-    /// <exception cref="CalendarException">It is not an iCal file.</exception>
-    public static IReadOnlyList<CalendarEntry> Read(string ics, DateTimeOffset now)
+    /// <exception cref="CalendarException">It is not an iCal file, or working out its repeats takes too long.</exception>
+    public static IReadOnlyList<CalendarEntry> Read(string ics, DateTimeOffset now, TimeSpan? maxTime = null)
     {
+        var started = Stopwatch.GetTimestamp();
         if (!ics.AsSpan().TrimStart().StartsWith("BEGIN:VCALENDAR", StringComparison.OrdinalIgnoreCase)
             || !ics.AsSpan().TrimEnd().EndsWith("END:VCALENDAR", StringComparison.OrdinalIgnoreCase))
             throw new CalendarException("The answer is not a complete iCal calendar.");
@@ -35,7 +38,8 @@ internal static partial class CalendarReader
         foreach (var group in events.GroupBy(e => e.Uid))
         {
             if (result.Count >= MaxEntries) break;
-            if (group.Any(e => RepeatsTooOften(e, to))) continue;
+            if (Stopwatch.GetElapsedTime(started) > (maxTime ?? MaxTime)) throw new CalendarException("Reading the calendar takes too long.");
+            if (group.Sum(e => Repeats(e, to)) > MaxRepeats) continue;
             try { result.AddRange(Entries([.. group], from, to)); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { } // the library throws many kinds
         }
@@ -148,16 +152,16 @@ internal static partial class CalendarReader
         return title[..(char.IsHighSurrogate(title[MaxTitleLength - 1]) ? MaxTitleLength - 1 : MaxTitleLength)];
     }
 
-    /// <summary>The library counts from the first repeat on, which could take forever.</summary>
+    /// <summary>About how many repeats the library has to count, from the first one on. That could take forever.</summary>
 #pragma warning disable CS0618 // obsolete, but the library still reads and follows several rules
-    private static bool RepeatsTooOften(ICalendarEvent e, DateTime to) => e.RecurrenceRules.Any(rule =>
+    private static double Repeats(ICalendarEvent e, DateTime to) => e.RecurrenceRules.Sum(rule =>
 #pragma warning restore CS0618
     {
-        if (rule.Frequency is FrequencyType.Secondly or FrequencyType.Minutely) return true;
+        if (rule.Frequency is FrequencyType.Secondly or FrequencyType.Minutely) return double.PositiveInfinity;
         double days = e.DtStart is { } start ? Math.Max(1, (to - start.Value).TotalDays) : 1;
         double perDay = (rule.Frequency == FrequencyType.Hourly ? 24.0 : Math.Max(1, rule.ByHour.Count))
             * Math.Max(1, rule.ByMinute.Count) * Math.Max(1, rule.BySecond.Count);
-        return days * perDay > MaxRepeats;
+        return days * perDay;
     });
 
     [GeneratedRegex(@"\r?\n[ \t]")]

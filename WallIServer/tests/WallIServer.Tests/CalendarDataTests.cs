@@ -132,6 +132,10 @@ public class CalendarReaderTests
         Read(Event("SUMMARY:Tick\n" + lines), Good), TestContext.Current.CancellationToken));
 
     [Fact]
+    public void TooMuchWork_IsRefused_SoTheLastCopyStays() => Assert.Throws<CalendarException>(() => CalendarReader.Read(
+        "BEGIN:VCALENDAR\r\n" + Good.ReplaceLineEndings("\r\n") + "END:VCALENDAR", Now, maxTime: TimeSpan.Zero));
+
+    [Fact]
     public void OldRepeats_AreStillShown()
     {
         Assert.Equal(6, Read(Event("SUMMARY:Daily\nDTSTART:19700101T100000Z\nRRULE:FREQ=DAILY")).Count);
