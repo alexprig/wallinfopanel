@@ -42,6 +42,8 @@ public static class WidgetEndpoints
         query = query?.Trim() ?? "";
         if (query.Length is < 2 or > 100)
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["query"] = ["Type 2 to 100 characters."] });
+        if (InputRules.HasControlCharacters(query))
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["query"] = ["Control characters are not allowed."] });
         try
         {
             return Results.Ok(await weather.SearchAsync(query, ct));

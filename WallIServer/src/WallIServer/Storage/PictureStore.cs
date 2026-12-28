@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using WallIServer.Imaging;
+using WallIServer.Security;
 
 namespace WallIServer.Storage;
 
@@ -12,10 +12,9 @@ public sealed record PictureInfo(string Id, string Name, int Width, int Height, 
 /// Pictures shared by all devices: <c>pictures/{id}.png</c> and <c>pictures/{id}.json</c>.
 /// The id is a hash of the content, so uploading the same picture twice stores it once.
 /// </summary>
-public sealed partial class PictureStore
+public sealed class PictureStore
 {
-    [GeneratedRegex("^[0-9a-f]{16}$")]
-    private static partial Regex IdRegex();
+    private const int MaxNameLength = 100;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly SemaphoreSlim _referenceLock = new(1, 1);
@@ -27,7 +26,7 @@ public sealed partial class PictureStore
         Directory.CreateDirectory(_root);
     }
 
-    public static bool IsValidId(string? id) => id is not null && IdRegex().IsMatch(id);
+    public static bool IsValidId(string? id) => InputRules.IsHash(id);
 
     /// <summary>
     /// Held while a board is saved and while a picture is deleted, so a picture can't disappear between
@@ -70,10 +69,7 @@ public sealed partial class PictureStore
         var id = Convert.ToHexStringLower(SHA256.HashData(png).AsSpan(0, 8));
         if (Exists(id) && await ReadInfoAsync(id, ct) is { } existing) return existing;
 
-        name = Path.GetFileName(name ?? "").Trim();
-        if (name.Length == 0) name = "picture";
-        if (name.Length > 100) name = name[..100];
-        var info = new PictureInfo(id, name, width, height, now);
+        var info = new PictureInfo(id, CleanName(name ?? ""), width, height, now);
         await AtomicFile.WriteAllBytesAsync(ImagePath(id), png, ct);
         await AtomicFile.WriteAllBytesAsync(InfoPath(id), JsonSerializer.SerializeToUtf8Bytes(info, JsonOptions), ct);
         return info;
@@ -92,6 +88,22 @@ public sealed partial class PictureStore
         catch (FileNotFoundException) { return null; } // deleted meanwhile
     }
 
-    private string ImagePath(string id) => Path.Combine(_root, id + ".png");
-    private string InfoPath(string id) => Path.Combine(_root, id + ".json");
+    /// <summary>The file name for display, without folders and control characters. It is never used as a path.</summary>
+    private static string CleanName(string name)
+    {
+        name = name[(name.LastIndexOfAny(['/', '\\']) + 1)..]; // browsers on Windows may send either
+        name = string.Concat(name.Where(c => !char.IsControl(c))).Trim();
+        if (name.Length > MaxNameLength)
+            name = name[..(char.IsHighSurrogate(name[MaxNameLength - 1]) ? MaxNameLength - 1 : MaxNameLength)];
+        return name.Length == 0 ? "picture" : name;
+    }
+
+    private string ImagePath(string id) => FilePath(id, ".png");
+    private string InfoPath(string id) => FilePath(id, ".json");
+
+    private string FilePath(string id, string extension)
+    {
+        if (!IsValidId(id)) throw new ArgumentException("Invalid picture id.", nameof(id));
+        return Path.Combine(_root, id + extension);
+    }
 }

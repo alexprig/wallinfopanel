@@ -172,13 +172,13 @@ public static class PanelEndpoint
         var t = device.Telemetry;
         t.LastSeen = now;
         t.RemoteIp = http.Connection.RemoteIpAddress?.ToString();
-        t.Firmware = Trunc(h["X-Fw"].ToString(), 32);
+        t.Firmware = Clean(h["X-Fw"].ToString(), 32);
         t.BattMv = ParseInt(h["X-Batt-mV"].ToString());
         t.Rssi = ParseInt(h["X-Rssi"].ToString());
         t.FastCount = ParseInt(h["X-Fast-Count"].ToString());
-        t.Boot = Trunc(h["X-Boot"].ToString(), 16);
-        t.LastError = Trunc(h["X-Last-Error"].ToString(), 32);
-        t.UserAgent = Trunc(h.UserAgent.ToString(), 64);
+        t.Boot = Clean(h["X-Boot"].ToString(), 16);
+        t.LastError = Clean(h["X-Last-Error"].ToString(), 32);
+        t.UserAgent = Clean(h.UserAgent.ToString(), 64);
     }
 
     /// <summary>
@@ -240,6 +240,10 @@ public static class PanelEndpoint
     private static int? ParseInt(string value) =>
         int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null;
 
-    private static string? Trunc(string value, int max) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Length <= max ? value : value[..max];
+    /// <summary>The printable ASCII characters of a header, at most <paramref name="max"/>; null when none are left.</summary>
+    private static string? Clean(string value, int max)
+    {
+        var clean = string.Concat(value.Where(c => c is >= ' ' and <= '~').Take(max));
+        return string.IsNullOrWhiteSpace(clean) ? null : clean;
+    }
 }

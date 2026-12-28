@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using WallIServer.Boards;
+using WallIServer.Security;
 
 namespace WallIServer.Widgets;
 
@@ -25,7 +26,7 @@ public sealed record WidgetSetting(string Name, string Label, SettingKind Kind, 
         SettingKind.Choice => $"{Name} must be one of: {OptionValues}.",
         SettingKind.Flags => $"{Name} must list at least one of: {OptionValues}; each only once.",
         SettingKind.Place =>
-            $"{Name} must be null or have a name of 1 to {MaxPlaceNameLength} characters, a latitude, a longitude and nothing else.",
+            $"{Name} must be null or have a name of 1 to {MaxPlaceNameLength} characters without control characters, a latitude, a longitude and nothing else.",
         _ => throw new InvalidOperationException($"Unknown setting kind {Kind}."),
     };
 
@@ -64,6 +65,7 @@ public sealed record WidgetSetting(string Name, string Label, SettingKind Kind, 
         && json.EnumerateObject().All(p => p.Name is "name" or "latitude" or "longitude")
         && json.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
         && name.GetString()!.Length is >= 1 and <= MaxPlaceNameLength
+        && !InputRules.HasControlCharacters(name.GetString()!)
         && IsWithin(json, "latitude", 90) && IsWithin(json, "longitude", 180);
 
     private static bool IsWithin(JsonElement json, string property, double limit) =>

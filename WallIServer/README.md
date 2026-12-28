@@ -89,11 +89,11 @@ curl -s -X POST -H "$K" $B/api/devices/livingroom/token # rotate the token (old 
 curl -s -X DELETE -H "$K" $B/api/devices/livingroom     # 204
 ```
 
-`PUT` is a partial update: omitted fields stay as they are, and `""` clears `nightStart`/`nightEnd`/`pendingUrl`. Validation errors come back as `400` ProblemDetails with an `errors` object. Rules: `id` `^[a-z0-9-]{1,32}$`, `intervalSeconds` 180–86400, `lowBattMv` 2800–4200, `nightStart`/`nightEnd` `HH:mm` and set together, `timeZone` an IANA id known to the OS (default `UTC`).
+`PUT` is a partial update: omitted fields stay as they are, and `""` clears `nightStart`/`nightEnd`/`pendingUrl`. Validation errors come back as `400` ProblemDetails with an `errors` object. Rules: `id` `^[a-z0-9-]{1,32}$`, `intervalSeconds` 180–86400, `lowBattMv` 2800–4200, `nightStart`/`nightEnd` `HH:mm` and set together, `timeZone` an IANA id known to the OS (at most 64 characters, default `UTC`), `name` 1–64 characters without control characters.
 
 **Next update sooner or later, once:** `PUT` `{"nextIntervalSeconds":180}`. The panel gets it at its next update and uses it for one sleep; `0` cancels it.
 
-**Moving a device to another URL:** set `pendingUrl` (`http://…`, ≤ 160 chars) with `PUT`. The server then sends it as `X-Url` on every update, until a request arrives at exactly that URL on this server, or until you clear it with `"pendingUrl":""`.
+**Moving a device to another URL:** set `pendingUrl` (`http://…`, ≤ 160 chars, no spaces or non-ASCII characters) with `PUT`. The server then sends it as `X-Url` on every update, until a request arrives at exactly that URL on this server, or until you clear it with `"pendingUrl":""`.
 
 ### Simulate the panel
 

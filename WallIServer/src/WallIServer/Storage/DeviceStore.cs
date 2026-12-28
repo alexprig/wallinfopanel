@@ -1,9 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using WallIServer.Boards;
 using WallIServer.Imaging;
+using WallIServer.Security;
 
 namespace WallIServer.Storage;
 
@@ -13,11 +13,8 @@ namespace WallIServer.Storage;
 /// Callers hold the per-device lock (<see cref="AcquireAsync"/>) around every read-modify-write.
 /// All writes are atomic (temp file + rename).
 /// </summary>
-public sealed partial class DeviceStore
+public sealed class DeviceStore
 {
-    [GeneratedRegex("^[a-z0-9-]{1,32}$")]
-    public static partial Regex DeviceIdRegex();
-
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
@@ -44,7 +41,7 @@ public sealed partial class DeviceStore
 
     public string DataRoot { get; }
 
-    public static bool IsValidId(string? id) => id is not null && DeviceIdRegex().IsMatch(id);
+    public static bool IsValidId(string? id) => InputRules.IsSlug(id);
 
     /// <summary>Acquires the per-device lock. Dispose the result to release it.</summary>
     public async Task<IDisposable> AcquireAsync(string id, CancellationToken ct = default)

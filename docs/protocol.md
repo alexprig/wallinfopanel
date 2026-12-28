@@ -183,7 +183,7 @@ All admin endpoints require the header `X-Api-Key: <WallIServer:AdminApiKey>`.
 
 ### 5.1 Server behaviour notes
 - **Night window** is `[nightStart, nightEnd)` in the device's time zone. It may cross midnight. `nightStart == nightEnd` is rejected. Across DST changes the first `nightEnd` at or after the wake time is used.
-- **`X-Url`** is sent while the device's `pendingUrl` is set. The server clears it when a request arrives at exactly that URL, or when the admin sets it to `""`.
+- **`X-Url`** is sent while the device's `pendingUrl` is set (`http://…`, at most 160 characters, no spaces or non-ASCII characters). The server clears it when a request arrives at exactly that URL, or when the admin sets it to `""`.
 - **Missing telemetry headers** are accepted; whatever is present is recorded.
 - **Behind a reverse proxy:** make sure custom headers on `304` responses (`X-Interval`, `X-Refresh`) are passed through.
 

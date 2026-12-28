@@ -132,6 +132,7 @@ public static class AdminEndpoints
         {
             var name = req.Name.Trim();
             if (name.Length is < 1 or > 64) errors["name"] = ["name must be 1–64 characters."];
+            else if (InputRules.HasControlCharacters(name)) errors["name"] = ["name must not contain control characters."];
             else d.Name = name;
         }
 
@@ -161,7 +162,8 @@ public static class AdminEndpoints
 
         if (req.TimeZone is not null)
         {
-            if (!TimeZoneExists(req.TimeZone)) errors["timeZone"] = [$"Unknown time zone '{req.TimeZone}'. Use an IANA id such as Europe/Berlin."];
+            if (!InputRules.IsTimeZoneId(req.TimeZone)) errors["timeZone"] = ["timeZone must be an IANA id such as Europe/Berlin."];
+            else if (!TimeZoneExists(req.TimeZone)) errors["timeZone"] = [$"Unknown time zone '{req.TimeZone}'. Use an IANA id such as Europe/Berlin."];
             else d.TimeZone = req.TimeZone;
         }
 
@@ -194,16 +196,14 @@ public static class AdminEndpoints
         if (req.PendingUrl is not null)
         {
             if (req.PendingUrl.Length == 0) d.PendingUrl = null;
-            else if (!req.PendingUrl.StartsWith("http://", StringComparison.Ordinal) || req.PendingUrl.Length > 160
-                     || !Uri.TryCreate(req.PendingUrl, UriKind.Absolute, out _))
-                errors["pendingUrl"] = ["pendingUrl must be an absolute URL starting with http:// and at most 160 characters."];
+            else if (!InputRules.IsUpdateUrl(req.PendingUrl))
+                errors["pendingUrl"] = ["pendingUrl must be an absolute URL starting with http://, at most 160 characters, without spaces or non-ASCII characters."];
             else d.PendingUrl = req.PendingUrl;
         }
     }
 
     private static bool TimeZoneExists(string id)
     {
-        if (string.IsNullOrWhiteSpace(id)) return false;
         try
         {
             TimeZoneInfo.FindSystemTimeZoneById(id);

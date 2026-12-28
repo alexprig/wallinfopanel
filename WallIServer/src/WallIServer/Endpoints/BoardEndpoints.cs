@@ -192,15 +192,27 @@ public static class BoardEndpoints
         }
     }
 
-    /// <summary>Checks what the board names: its pictures, its widgets and their settings.</summary>
+    /// <summary>
+    /// Checks what only new boards must meet, so that saved ones still load: the characters in texts, and
+    /// that the pictures, widgets and their settings exist.
+    /// </summary>
     private static void CheckReferences(Board board, PictureStore pictures, WidgetCatalog widgets, Dictionary<string, string[]> errors)
     {
         if (errors.Count > 0) return;
         for (int i = 0; i < board.Components.Count; i++)
             switch (board.Components[i])
             {
+                case TextComponent text when InputRules.HasControlCharactersInText(text.Text):
+                    errors[$"components[{i}].text"] = ["text must not contain control characters except line breaks and tabs."];
+                    break;
+                case ImageComponent image when !PictureStore.IsValidId(image.PictureId):
+                    errors[$"components[{i}].pictureId"] = ["pictureId must be 16 lower-case hex digits."];
+                    break;
                 case ImageComponent image when !pictures.Exists(image.PictureId):
                     errors[$"components[{i}].pictureId"] = [$"Picture '{image.PictureId}' does not exist."];
+                    break;
+                case WidgetComponent c when !InputRules.IsSlug(c.Widget):
+                    errors[$"components[{i}].widget"] = ["widget must be 1 to 32 lower-case letters, digits or hyphens."];
                     break;
                 case WidgetComponent c when widgets.Find(c.Widget) is { } widget:
                     foreach (var error in WidgetCatalog.Validate(widget.OwnSettings, c.Settings, $"components[{i}].settings"))
