@@ -20,8 +20,12 @@ internal static partial class CalendarReader
     /// <summary>Repeats to count from the first one until today: hourly for some 50 years.</summary>
     private const double MaxRepeats = 500_000;
     private const double MaxPerDay = 24;
-    /// <summary>Steps without a match after which the library gives up on a rule.</summary>
-    private const int MaxSearch = 50_000;
+    /// <summary>Steps without a match after which the library gives up on a rule: hourly for more than a year.</summary>
+    private const int MaxSearch = 10_000;
+    /// <summary>What that search counts for each rule, as repeats: some steps are slow.</summary>
+    private const double SearchCost = 50_000;
+    /// <summary>Usual rules have less than 100 characters; endless lists in them take long to follow.</summary>
+    private const int MaxRuleLength = 500;
     private static readonly TimeSpan MaxTime = TimeSpan.FromSeconds(20);
     private static readonly EvaluationOptions Limits = new() { MaxUnmatchedIncrementsLimit = MaxSearch };
 
@@ -59,6 +63,7 @@ internal static partial class CalendarReader
         var known = new Dictionary<string, bool>();
         StringBuilder? text = null;  // of the event that is being read
         int inner = 0;               // depth inside it, e.g. in an alarm
+        bool refused = false;
         foreach (var raw in FoldedLine().Replace(ics, "").Split('\n'))
         {
             var line = raw.TrimEnd('\r', ' ');
@@ -67,18 +72,21 @@ internal static partial class CalendarReader
             var name = line[..end].ToUpperInvariant();
             if (text is null)
             {
-                if (line.Equals("BEGIN:VEVENT", StringComparison.OrdinalIgnoreCase)) (text, inner) = (new(), 0);
+                if (line.Equals("BEGIN:VEVENT", StringComparison.OrdinalIgnoreCase)) (text, inner, refused) = (new(), 0, false);
             }
             else if (name == "BEGIN") inner++;
             else if (name == "END" && inner > 0) inner--;
             else if (name == "END")
             {
-                result.Add($"BEGIN:VEVENT\r\n{text}END:VEVENT\r\n");
+                if (!refused) result.Add($"BEGIN:VEVENT\r\n{text}END:VEVENT\r\n");
                 text = null;
             }
             else if (inner == 0 && name is "UID" or "SUMMARY" or "STATUS" or "DTSTART" or "DTEND" or "DURATION"
                 or "RRULE" or "RDATE" or "EXDATE" or "RECURRENCE-ID" or "SEQUENCE")
+            {
+                refused |= name == "RRULE" && line.Length > MaxRuleLength;
                 text.Append(name == "SUMMARY" ? line : WithKnownTimeZone(line, known)).Append("\r\n");
+            }
         }
         return result;
     }
@@ -165,7 +173,7 @@ internal static partial class CalendarReader
         double perDay = (rule.Frequency == FrequencyType.Hourly ? 24.0 : Math.Max(1, rule.ByHour.Count))
             * Math.Max(1, rule.ByMinute.Count) * Math.Max(1, rule.BySecond.Count);
         if (perDay > MaxPerDay) return double.PositiveInfinity; // a rule can list all seconds of a year for one step
-        return days * perDay + MaxSearch; // the search comes on top, for each rule
+        return days * perDay + SearchCost;
     });
 
     [GeneratedRegex(@"\r?\n[ \t]")]

@@ -154,6 +154,16 @@ public class CalendarReaderTests
     }
 
     [Fact]
+    public void VeryLongRules_AreRefused() => AssertOnlyGood(Read(Good,
+        Event("SUMMARY:Long\nDTSTART:20261121T000000Z\nRRULE:FREQ=DAILY;BYMONTHDAY=" + string.Join(',', Enumerable.Repeat("21", 200)))));
+
+    [Theory]
+    [InlineData("20200221T120000Z", "FREQ=HOURLY;BYMONTH=11;BYMONTHDAY=21;BYHOUR=12")] // long searches that do end
+    [InlineData("20001121T120000Z", "FREQ=DAILY;BYMONTH=11;BYMONTHDAY=21")]
+    public void RareRepeats_AreStillFound(string start, string rule) =>
+        Assert.Equal(Utc(21, 12), Assert.Single(Read(Event($"SUMMARY:Rare\nDTSTART:{start}\nRRULE:{rule}"))).Start);
+
+    [Fact]
     public void TooMuchWork_IsRefused_SoTheLastCopyStays() => Assert.Throws<CalendarException>(() => CalendarReader.Read(
         "BEGIN:VCALENDAR\r\n" + Good.ReplaceLineEndings("\r\n") + "END:VCALENDAR", Now, maxTime: TimeSpan.Zero));
 
