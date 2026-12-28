@@ -4,6 +4,7 @@ using WallIServer.Endpoints;
 using WallIServer.Security;
 using WallIServer.Storage;
 using WallIServer.Widgets;
+using WallIServer.Widgets.Calendar;
 using WallIServer.Widgets.Weather;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -26,6 +27,15 @@ builder.Services.AddSingleton<IWeatherSource, OpenMeteoClient>();
 builder.Services.AddSingleton<WeatherCache>();
 builder.Services.AddSingleton<IWidget, WeatherWidget>();
 builder.Services.AddHostedService<WeatherRefresher>();
+builder.Services.AddHttpClient(CalendarClient.HttpClientName, client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(20);
+    client.MaxResponseContentBufferSize = CalendarClient.MaxBytes;
+}).RemoveAllLoggers(); // they would log the link, which gives access to the calendar
+builder.Services.AddSingleton<ICalendarSource, CalendarClient>();
+builder.Services.AddSingleton<CalendarCache>();
+builder.Services.AddSingleton<IWidget, CalendarWidget>();
+builder.Services.AddHostedService<CalendarRefresher>();
 builder.Services.AddSingleton<AdminApiKeyFilter>();
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();

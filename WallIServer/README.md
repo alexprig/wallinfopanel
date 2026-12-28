@@ -4,7 +4,7 @@ Update server and setup page for the WallInfoPanel ESP8266 e-paper panel (792 ×
 
 - **Device endpoint** `GET /api/panel/{deviceId}`: draws the device's board and serves it as `gray2` (full image, the changed regions, or 304) plus parameter headers (`X-Interval`, a one-time `X-Next-Interval`, `X-Low-Batt-mV`, `X-Url`).
 - **Admin API** `/api/devices`, `/api/pictures`, `/api/parameters`: manage devices, their boards (texts, parameters, pictures and widgets) and the picture library, with PNG previews. Needs `X-Api-Key`.
-- **Widgets**: blocks on a board that fetch their own data; the first is `weather`. [Weather data by Open-Meteo.com](https://open-meteo.com/) (free for non-commercial use); the coordinates of the chosen places, rounded to about 1 km, and the text of a place search are sent there.
+- **Widgets**: blocks on a board that fetch their own data: `weather` and `calendar` (today's events of a shared iCal link). [Weather data by Open-Meteo.com](https://open-meteo.com/) (free for non-commercial use); the coordinates of the chosen places, rounded to about 1 km, and the text of a place search are sent there. A calendar link can give access to a private calendar: it is kept in the board and never logged.
 - **Setup page** `/setup/`: configures a panel over USB with Web Serial. Needs no admin key.
 - **Admin page** `/admin/`: device list with status (last seen, battery, Wi-Fi signal, firmware, last error), editable settings, add device, new token, delete, a preview of each board and the board editor. Asks for the admin key once per browser tab.
 - **Server info** `GET /api/server-info`: the server's private LAN IPv4 addresses and port (public; used by the setup page to suggest the update URL).
@@ -54,6 +54,7 @@ data/devices/{id}/versions/{etag}.g2   last N gray2 bodies (53,856 B each), olde
 data/pictures/{id}.png, {id}.json      picture library, shared by all devices
 data/widgets/{type}.json               shared settings of a widget
 data/widgets/weather/{lat}_{lon}.json  last weather of a place
+data/widgets/calendar/{hash}.json     last events of a calendar link
 ```
 
 Every write goes to a temp file first and is then renamed into place. Requests for the same device are serialised by a per-device lock. Back up the `data` folder to keep devices, boards and pictures.

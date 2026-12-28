@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using SkiaSharp;
 using WallIServer.Boards;
 
@@ -23,12 +25,14 @@ internal static class WidgetCanvas
 
     /// <summary>Text on the baseline y. Text wider than <paramref name="maxWidth"/> gets a smaller font.</summary>
     /// <param name="spacing">Extra space between letters, as a share of the font size.</param>
+    /// <param name="sharp">Hard edges: only pixels of exactly this colour.</param>
     public static void Text(SKCanvas canvas, string text, float x, float y, float size, SKColor color, bool bold = false,
-        SKTextAlign align = SKTextAlign.Left, float spacing = 0, float maxWidth = float.PositiveInfinity)
+        SKTextAlign align = SKTextAlign.Left, float spacing = 0, float maxWidth = float.PositiveInfinity, bool sharp = false)
     {
         size = FittingSize(text, size, bold, spacing, maxWidth);
         using var font = Font(size, bold);
-        using var paint = new SKPaint { Color = color, IsAntialias = true };
+        if (sharp) font.Edging = SKFontEdging.Alias;
+        using var paint = new SKPaint { Color = color, IsAntialias = !sharp };
         x -= align switch { SKTextAlign.Center => 0.5f, SKTextAlign.Right => 1f, _ => 0f } * Width(text, size, bold, spacing);
         y = MathF.Round(y); // sharper letters
         if (spacing == 0)
@@ -41,6 +45,37 @@ internal static class WidgetCanvas
             canvas.DrawText(letter.ToString(), x, y, SKTextAlign.Left, font, paint);
             x += font.MeasureText(letter.ToString()) + spacing * size;
         }
+    }
+
+    /// <summary>The text, or its beginning and "…" when it is too wide.</summary>
+    public static string Shortened(string text, float size, bool bold, float maxWidth)
+    {
+        if (Width(text, size, bold) <= maxWidth) return text;
+        var letters = StringInfo.ParseCombiningCharacters(text); // where each one starts
+        for (int i = letters.Length - 1; i > 0; i--)
+        {
+            var start = text[..letters[i]].TrimEnd() + "…";
+            if (Width(start, size, bold) <= maxWidth) return start;
+        }
+        return "";
+    }
+
+    /// <summary>
+    /// The text on one line, without the characters that the fonts lack, such as emoji: they would be drawn as
+    /// empty squares.
+    /// </summary>
+    public static string Printable(string text)
+    {
+        using SKFont regular = Font(12, bold: false), bold = Font(12, bold: true);
+        var result = new StringBuilder();
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (Rune.IsWhiteSpace(rune) || Rune.IsControl(rune)) result.Append(' ');
+            else if (Rune.GetUnicodeCategory(rune) != UnicodeCategory.Format && rune.Value is not (>= 0xFE00 and <= 0xFE0F)
+                && regular.ContainsGlyph(rune.Value) && bold.ContainsGlyph(rune.Value))
+                result.Append(rune);
+        }
+        return string.Join(' ', result.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
 
     public static float FittingSize(string text, float size, bool bold, float spacing, float maxWidth) =>

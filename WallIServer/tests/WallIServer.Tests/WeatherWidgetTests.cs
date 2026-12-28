@@ -104,8 +104,8 @@ public class WeatherWidgetTests : IDisposable
     [Fact]
     public async Task Weather_IsListed()
     {
-        var w = Assert.Single((await _admin.GetFromJsonAsync<JsonElement>("/api/widgets")).EnumerateArray());
-        Assert.Equal("weather", w.GetProperty("type").GetString());
+        var w = Assert.Single((await _admin.GetFromJsonAsync<JsonElement>("/api/widgets")).EnumerateArray(),
+            w => w.GetProperty("type").GetString() == "weather");
         Assert.Equal("Weather", w.GetProperty("name").GetString());
         Assert.Equal(296, w.GetProperty("defaultWidth").GetInt32());
         Assert.Equal(248, w.GetProperty("defaultHeight").GetInt32());

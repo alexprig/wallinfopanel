@@ -13,6 +13,7 @@ using WallIServer.Boards;
 using WallIServer.Imaging;
 using WallIServer.Storage;
 using WallIServer.Widgets;
+using WallIServer.Widgets.Calendar;
 using WallIServer.Widgets.Weather;
 
 namespace WallIServer.Tests;
@@ -60,6 +61,23 @@ public sealed class FakeWeatherSource(TimeProvider time) : IWeatherSource
     }
 }
 
+/// <summary>Calendars without the internet.</summary>
+public sealed class FakeCalendarSource(TimeProvider time) : ICalendarSource
+{
+    private readonly ConcurrentQueue<string> _fetched = new();
+
+    public IReadOnlyList<CalendarEntry> Events { get; set; } = [];
+    /// <summary>When set, every call fails with it.</summary>
+    public CalendarException? Failure { get; set; }
+    public IReadOnlyList<string> Fetched => [.. _fetched];
+
+    public Task<CalendarData> FetchAsync(string link, CancellationToken ct)
+    {
+        _fetched.Enqueue(link);
+        return Failure is null ? Task.FromResult(new CalendarData(time.GetUtcNow(), Events)) : Task.FromException<CalendarData>(Failure);
+    }
+}
+
 /// <summary>The app on a TestServer with its own temp data directory and a fake clock.</summary>
 public sealed class TestApp : WebApplicationFactory<Program>
 {
@@ -69,7 +87,9 @@ public sealed class TestApp : WebApplicationFactory<Program>
     public FakeTime Time { get; } = new(new DateTimeOffset(2026, 11, 21, 12, 0, 0, TimeSpan.Zero));
     public FakeWeatherSource Weather { get; }
 
-    public TestApp() => Weather = new FakeWeatherSource(Time);
+    public FakeCalendarSource Calendar { get; }
+
+    public TestApp() => (Weather, Calendar) = (new FakeWeatherSource(Time), new FakeCalendarSource(Time));
 
     /// <summary>Extra services of one test, e.g. a fake widget. Set it before the app is first used.</summary>
     public Action<IServiceCollection>? ConfigureServices { get; init; }
@@ -87,8 +107,10 @@ public sealed class TestApp : WebApplicationFactory<Program>
         {
             services.AddSingleton<TimeProvider>(Time);
             services.AddSingleton<IWeatherSource>(Weather);
-            // Tests run the refresher themselves.
-            services.Remove(services.Single(s => s.ServiceType == typeof(IHostedService) && s.ImplementationType == typeof(WeatherRefresher)));
+            services.AddSingleton<ICalendarSource>(Calendar);
+            // Tests run the refreshers themselves.
+            foreach (var refresher in new[] { typeof(WeatherRefresher), typeof(CalendarRefresher) })
+                services.Remove(services.Single(s => s.ServiceType == typeof(IHostedService) && s.ImplementationType == refresher));
             ConfigureServices?.Invoke(services);
         });
     }

@@ -42,7 +42,7 @@
 
   // ------------------------------------------------------------------ kinds of settings
 
-  const KINDS = { choice: choiceInput, flags: flagsInput, place: placeInput };
+  const KINDS = { choice: choiceInput, flags: flagsInput, place: placeInput, toggle: toggleInput, link: linkInput };
 
   function choiceInput(setting, value, change) {
     const select = el('select', { id: newId() },
@@ -65,6 +65,30 @@
     node.setAttribute('role', 'group');
     node.setAttribute('aria-labelledby', title.id);
     return node;
+  }
+
+  function toggleInput(setting, value, change) {
+    const box = el('input', { type: 'checkbox', checked: value });
+    box.addEventListener('change', () => change(box.checked));
+    return el('div', { className: 'field' }, el('label', { className: 'check' }, box, setting.label));
+  }
+
+  /** Reports a link when it is complete: pasted, or typed and left. The server fetches what it gets. */
+  function linkInput(setting, value, change) {
+    const input = el('input', { type: 'text', inputMode: 'url', id: newId(), value, placeholder: 'https://…', autocomplete: 'off', spellcheck: false });
+    let reported = value;
+    const report = () => {
+      const link = input.value.trim();
+      if (link !== reported) change(reported = link);
+    };
+    input.addEventListener('change', report);
+    input.addEventListener('input', (e) => { if (e.inputType === 'insertFromPaste' || !input.value) report(); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault();              // it must not submit the form
+      report();
+    });
+    return el('div', { className: 'field' }, el('label', { htmlFor: input.id, textContent: setting.label }), input);
   }
 
   function placeInput(setting, value, change, emptyPlace) {

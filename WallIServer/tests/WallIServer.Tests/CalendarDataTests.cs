@@ -1,0 +1,259 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using WallIServer.Boards;
+using WallIServer.Widgets.Calendar;
+
+namespace WallIServer.Tests;
+
+public class CalendarReaderTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 11, 21, 12, 0, 0, TimeSpan.Zero);
+
+    private static string Event(string lines, string? uid = null) =>
+        $"BEGIN:VEVENT\nUID:{uid ?? Guid.NewGuid().ToString()}\nDTSTAMP:20260101T000000Z\n{lines}\nEND:VEVENT\n";
+
+    private static IReadOnlyList<CalendarEntry> Read(params string[] events) => ReadAt(Now, events);
+
+    private static IReadOnlyList<CalendarEntry> ReadAt(DateTimeOffset now, params string[] events) => CalendarReader.Read(
+        ("BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:test\n" + string.Concat(events) + "END:VCALENDAR\n").ReplaceLineEndings("\r\n"), now);
+
+    private static DateTime Utc(int day, int hour, int minute = 0, int month = 11) => new(2026, month, day, hour, minute, 0, DateTimeKind.Utc);
+    private static readonly string Good = Event("SUMMARY:Good\nDTSTART:20261121T150000Z\nDTEND:20261121T160000Z");
+
+    private static void AssertOnlyGood(IReadOnlyList<CalendarEntry> events) => Assert.Equal("Good", Assert.Single(events).Title);
+
+    [Fact]
+    public void PlainEvent() => Assert.Equal([new("Good", Utc(21, 15), Utc(21, 16), CalendarClock.Utc)], Read(Good));
+
+    [Fact]
+    public void EmptyCalendar_HasNoEvents() => Assert.Empty(Read());
+
+    [Fact]
+    public void OnlyTheDaysAroundNow() => AssertOnlyGood(Read(Good,
+        Event("SUMMARY:Old\nDTSTART:20261110T100000Z\nDTEND:20261110T110000Z"),
+        Event("SUMMARY:Far\nDTSTART:20261201T100000Z\nDTEND:20261201T110000Z")));
+
+    [Fact]
+    public void Repeats_KeepTheirLocalTime_OverATimeChange()
+    {
+        // The clocks in Berlin go back on 25 October.
+        var events = ReadAt(new(2026, 10, 25, 12, 0, 0, TimeSpan.Zero),
+            Event("SUMMARY:Daily\nDTSTART;TZID=Europe/Berlin:20260701T100000\nDTEND;TZID=Europe/Berlin:20260701T103000\nRRULE:FREQ=DAILY"));
+        Assert.Equal(Utc(24, 8, month: 10), Assert.Single(events, e => e.Start.Day == 24).Start);
+        Assert.Equal(Utc(25, 9, month: 10), Assert.Single(events, e => e.Start.Day == 25).Start);
+    }
+
+    [Fact]
+    public void ExceptionDates_AreLeftOut()
+    {
+        var events = Read(Event("SUMMARY:Daily\nDTSTART:20261101T100000Z\nRRULE:FREQ=DAILY\nEXDATE:20261121T100000Z"));
+        Assert.DoesNotContain(events, e => e.Start.Day == 21);
+        Assert.Contains(events, e => e.Start.Day == 22);
+    }
+
+    [Fact]
+    public void ChangedRepeats_ReplaceTheirOriginals()
+    {
+        var events = Read(
+            Event("SUMMARY:Daily\nDTSTART:20261101T100000Z\nDTEND:20261101T110000Z\nRRULE:FREQ=DAILY", "a"),
+            Event("SUMMARY:Moved\nRECURRENCE-ID:20261121T100000Z\nDTSTART:20261121T150000Z\nDTEND:20261121T160000Z", "a"),
+            Event("SUMMARY:Off\nSTATUS:CANCELLED\nRECURRENCE-ID:20261122T100000Z\nDTSTART:20261122T100000Z\nDTEND:20261122T110000Z", "a"));
+        Assert.Equal(new("Moved", Utc(21, 15), Utc(21, 16), CalendarClock.Utc), Assert.Single(events, e => e.Start.Day == 21));
+        Assert.DoesNotContain(events, e => e.Start.Day == 22);
+    }
+
+    [Fact]
+    public void EventRunningForWeeks_IsIncluded() => Assert.Equal([new("Trip", Utc(1, 10), Utc(30, 10), CalendarClock.Utc)],
+        Read(Event("SUMMARY:Trip\nDTSTART:20261101T100000Z\nDTEND:20261130T100000Z")));
+
+    [Theory]
+    [InlineData("DTSTART;VALUE=DATE:20261121\nDTEND;VALUE=DATE:20261123", 23)]
+    [InlineData("DTSTART;VALUE=DATE:20261121", 22)]
+    [InlineData("DTSTART;VALUE=DATE:20261121\nDTEND;VALUE=DATE:20261121", 22)] // some programs write that for one day
+    public void AllDay(string dates, int endDay) => Assert.Equal(
+        [new("Fair", new(2026, 11, 21), new(2026, 11, endDay), CalendarClock.AllDay)], Read(Event("SUMMARY:Fair\n" + dates)));
+
+    [Fact]
+    public void TimeWithoutZone_IsLocal() => Assert.Equal(
+        [new("Alarm", new(2026, 11, 21, 7, 0, 0), new(2026, 11, 21, 7, 30, 0), CalendarClock.Local)],
+        Read(Event("SUMMARY:Alarm\nDTSTART:20261121T070000\nDURATION:PT30M")));
+
+    [Fact]
+    public void WindowsZoneNames_AreKnown() => Assert.Equal(Utc(21, 9),
+        Assert.Single(Read(Event("SUMMARY:W\nDTSTART;TZID=W. Europe Standard Time:20261121T100000"))).Start);
+
+    [Theory]
+    [InlineData("Customized Time Zone")]
+    [InlineData("\"My: zone\"")]
+    public void UnknownZone_IsReadAsLocal(string zone)
+    {
+        var events = Read(Good, Event($"SUMMARY:C\nDTSTART;TZID={zone}:20261121T100000\nDTEND;TZID={zone}:20261121T110000"));
+        Assert.Equal(new("C", new(2026, 11, 21, 10, 0, 0), new(2026, 11, 21, 11, 0, 0), CalendarClock.Local), Assert.Single(events, e => e.Title == "C"));
+        Assert.Equal(2, events.Count);
+    }
+
+    [Theory]
+    [InlineData("DTSTART:20261121T100000Z\nDTEND:20261121T090000Z")]
+    [InlineData("LOCATION:no start")]
+    [InlineData("DTSTART:20260101T100000Z\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30")] // a day that never comes
+    public void DamagedEvent_DoesNotHideTheOthers(string lines) => AssertOnlyGood(Read(Event("SUMMARY:Bad\n" + lines), Good));
+
+    [Theory(Timeout = 20_000)]
+    [InlineData("SECONDLY")]
+    [InlineData("MINUTELY")]
+    public async Task EndlessRepeats_DoNotHang(string frequency) => AssertOnlyGood(await Task.Run(() =>
+        Read(Event($"SUMMARY:Tick\nDTSTART:19700101T000000Z\nRRULE:FREQ={frequency}"), Good), TestContext.Current.CancellationToken));
+
+    [Fact]
+    public void LongTitles_AreUnfolded() => Assert.Equal("A long title, with a comma",
+        Assert.Single(Read(Event("SUMMARY:A long ti\n tle\\, with a comma\nDTSTART:20261121T150000Z"))).Title);
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<!doctype html><title>Sign in</title>")]
+    [InlineData("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nsecret text")]
+    public void AnythingElse_IsRefused_WithoutQuotingIt(string text) =>
+        Assert.DoesNotContain("secret", Assert.Throws<CalendarException>(() => CalendarReader.Read(text, Now)).ToString());
+}
+
+public class CalendarFetchTests : IDisposable
+{
+    private const string Link = "https://calendar.test/private-SECRET/basic.ics";
+
+    /// <summary>Collects everything the app logs.</summary>
+    private sealed class FullLog : ILoggerProvider, ILogger
+    {
+        public ConcurrentQueue<string> Lines { get; } = new();
+        public ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Enqueue(formatter(state, exception) + exception);
+        public void Dispose() { }
+    }
+
+    private sealed class FakeWeb : HttpMessageHandler
+    {
+        public Func<HttpResponseMessage> Answer { get; set; } = () => new(HttpStatusCode.OK)
+        {
+            Content = new StringContent("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n"),
+        };
+        public Uri? Asked { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Asked = request.RequestUri;
+            return Task.FromResult(Answer());
+        }
+    }
+
+    private readonly FakeWeb _web = new();
+    private readonly FullLog _log = new();
+    private readonly TestApp _app;
+
+    public CalendarFetchTests() => _app = new TestApp
+    {
+        ConfigureServices = services =>
+        {
+            services.AddSingleton<ILoggerProvider>(_log);
+            services.AddLogging(b => b.SetMinimumLevel(LogLevel.Trace));
+            services.AddHttpClient(CalendarClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _web);
+        },
+    };
+
+    public void Dispose() => _app.Dispose();
+
+    private CalendarClient Client => ActivatorUtilities.CreateInstance<CalendarClient>(_app.Services);
+    private CalendarCache Cache => _app.Services.GetRequiredService<CalendarCache>();
+    private CalendarRefresher Refresher() => ActivatorUtilities.CreateInstance<CalendarRefresher>(_app.Services);
+
+    [Theory]
+    [InlineData("webcal://calendar.test/a.ics", "https://calendar.test/a.ics")]
+    [InlineData("WEBCAL://calendar.test/a.ics", "https://calendar.test/a.ics")]
+    [InlineData("http://calendar.test/a.ics", "http://calendar.test/a.ics")]
+    public async Task Fetches_TheAddress(string link, string address)
+    {
+        var data = await Client.FetchAsync(link, default);
+        Assert.Equal(address, _web.Asked!.ToString());
+        Assert.Equal(_app.Time.Now, data.FetchedAt);
+        Assert.Empty(data.Events);
+    }
+
+    [Fact]
+    public async Task ReadsUtf8_WithoutBeingTold()
+    {
+        _web.Answer = () => new(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(
+                "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Käse · Сыр\r\nDTSTART:20261121T150000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")).ToArray()),
+        };
+        Assert.Equal("Käse · Сыр", Assert.Single((await Client.FetchAsync(Link, default)).Events).Title);
+    }
+
+    [Fact]
+    public async Task TooMuchData_IsRefused()
+    {
+        _web.Answer = () => new(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[CalendarClient.MaxBytes + 1]) };
+        await Assert.ThrowsAsync<CalendarException>(() => Client.FetchAsync(Link, default));
+    }
+
+    [Fact]
+    public async Task TheLink_IsNeverLogged()
+    {
+        _app.CreateClient().Dispose(); // starts the app
+        var cache = ActivatorUtilities.CreateInstance<CalendarCache>(_app.Services, Client);
+        await cache.RefreshAsync(Link, TimeSpan.Zero, default);
+        _app.Time.Now += TimeSpan.FromHours(1);
+        _web.Answer = () => new(HttpStatusCode.NotFound);
+        await cache.RefreshAsync(Link, TimeSpan.Zero, default);
+        _app.Time.Now += TimeSpan.FromHours(1);
+        _web.Answer = () => throw new InvalidOperationException("can't open " + Link);
+        await cache.RefreshAsync(Link, TimeSpan.Zero, default);
+
+        Assert.Contains(_log.Lines, l => l.Contains("HTTP 404"));
+        Assert.DoesNotContain(_log.Lines, l => l.Contains("SECRET"));
+    }
+
+    [Fact]
+    public async Task File_IsNamedByAHash_AndSurvivesRestart()
+    {
+        CalendarEntry[] events =
+        [
+            new("Utc", new(2026, 11, 21, 9, 0, 0, DateTimeKind.Utc), new(2026, 11, 21, 10, 0, 0, DateTimeKind.Utc), CalendarClock.Utc),
+            new("Local", new(2026, 11, 21, 9, 0, 0), new(2026, 11, 21, 10, 0, 0), CalendarClock.Local),
+            new("Day", new(2026, 11, 21), new(2026, 11, 22), CalendarClock.AllDay),
+        ];
+        _app.Calendar.Events = events;
+        await Cache.RefreshAsync(Link, TimeSpan.Zero, default);
+
+        var file = Assert.Single(Directory.GetFiles(Path.Combine(_app.DataDir, "widgets", "calendar")));
+        Assert.Matches("^[0-9a-f]{16}\\.json$", Path.GetFileName(file));
+        Assert.DoesNotContain("SECRET", await File.ReadAllTextAsync(file));
+        var again = await ActivatorUtilities.CreateInstance<CalendarCache>(_app.Services).ReadAsync(Link, default);
+        Assert.Equal(events, again!.Events);
+        Assert.Equal(events.Select(e => e.Start.Kind), again.Events.Select(e => e.Start.Kind));
+    }
+
+    [Fact]
+    public async Task Refresher_FetchesEachLinkOnce_Every15Minutes()
+    {
+        static WidgetComponent Copy(string link) => new() { Widget = "calendar", W = 264, H = 248, Settings = new JsonObject { ["link"] = link } };
+        await _app.CreateDeviceAsync("hall");
+        await _app.CreateDeviceAsync("desk");
+        await _app.SetBoardAsync("hall", Copy(Link), Copy(""), Copy("https://calendar.test/b.ics"));
+        await _app.SetBoardAsync("desk", Copy(Link));
+
+        await Refresher().RunOnceAsync(default);
+        Assert.Equal(["https://calendar.test/b.ics", Link], _app.Calendar.Fetched.Order());
+
+        _app.Time.Now += TimeSpan.FromMinutes(14);
+        await Refresher().RunOnceAsync(default);
+        Assert.Equal(2, _app.Calendar.Fetched.Count);
+        _app.Time.Now += TimeSpan.FromMinutes(1);
+        await Refresher().RunOnceAsync(default);
+        Assert.Equal(4, _app.Calendar.Fetched.Count);
+    }
+}

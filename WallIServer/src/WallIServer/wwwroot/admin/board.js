@@ -413,6 +413,7 @@
     $('#widgets').replaceChildren(...Object.values(widgets).map((w) => {
       const settings = el('button', { type: 'button', className: 'btn btn-small', textContent: '⚙\uFE0E', title: `Settings of all ${w.name} widgets`, onclick: () => openWidgetDialog(w) });
       settings.setAttribute('aria-label', settings.title);
+      settings.hidden = !w.sharedSettings.length;
       return el('div', { className: 'widget-item' }, paletteEntry((at) => B.newWidget(w, at), `Add ${w.name}`, w.name), settings);
     }));
     $('#pictures').replaceChildren(...Object.values(pictures).map((p) => {

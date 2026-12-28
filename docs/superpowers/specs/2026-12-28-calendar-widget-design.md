@@ -35,13 +35,13 @@ There are no shared settings. The hint at the link says that it must be an iCal 
 - **Running event:** normal text. It is passed once it ends.
 - **All-day events:** at the top, without a time, never "next".
 - **Today** is the day in the panel's time zone. An event from yesterday that is still running today is included *(my call)*.
-- Lines, passed events and text use only what the sample uses. The highlighted row has hard edges in black and white, so a changed countdown alone can use the fast refresh.
+- Lines, passed events and text use only what the sample uses. The black rectangle and the countdown have hard edges in black and white, so a changed countdown alone can use the fast refresh.
 
 ## Too little space
 
 1. Passed events go first, the oldest first.
 2. Then the latest events are replaced by "+2 more".
-3. Long titles are cut with "…".
+3. Long titles are cut with "…". Characters the font lacks, such as emoji, are left out *(my call)*.
 
 ## Data
 

@@ -74,7 +74,7 @@ A `200` with an `X-Format` other than `gray2`, a missing or wrong `Content-Lengt
 | Header | Meaning | Device rule |
 |--------|---------|-------------|
 | `X-Interval` | The device's regular interval in seconds | Clamp to **180 … 86400**, persist if changed |
-| `X-Next-Interval` | Optional. Seconds until the next wake, **this time only** (night pause, a new date, or set by the admin) | Clamp to **180 … 86400**, use for the next sleep instead of `X-Interval`, never persist |
+| `X-Next-Interval` | Optional. Seconds until the next wake, **this time only** (night pause, a new date, a calendar event, or set by the admin) | Clamp to **180 … 86400**, use for the next sleep instead of `X-Interval`, never persist |
 | `X-Low-Batt-mV` | Low-battery threshold for the LED warning on init runs | Accept 2800 … 4200, persist if changed |
 | `X-Url` | Move the device to a new update URL | Must start with `http://`, be ≤ 160 bytes and contain visible ASCII only. Stored as *pending*: the next cycle tries it. On success it becomes `url`; on failure the device falls back to the old `url` and drops the pending one |
 
@@ -89,7 +89,7 @@ A `200` with an `X-Format` other than `gray2`, a missing or wrong `Content-Lengt
 - **Clean-up:** after **4** polls in a row without a change while `X-Fast-Count` > 0, the 304 carries `X-Refresh: full`.
 - **Next interval:** `X-Next-Interval` is sent when the next wake differs from the regular interval. In this order:
   1. The value set by the admin (`nextIntervalSeconds`), for one sleep. It is sent again on a retry in the same wake, and after a wake that reported `X-Last-Error`.
-  2. If the board shows `{date}` and midnight comes before the regular wake, the wake moves to 60 s after midnight. `{time}` never shortens the interval.
+  2. If something on the board changes before the regular wake, the wake moves to 60 s after that change: midnight for `{date}`; the next start or end of an event, or midnight, for a `calendar` widget. `{time}` and the time until the next event never shorten the interval.
   3. The night pause: each device has an optional `nightStart`/`nightEnd` (`HH:mm`) and a `timeZone` (IANA, e.g. `Europe/Berlin`). If that wake falls inside the night, the seconds until `nightEnd` (local time), capped at 86400.
 - **Telemetry:** store last-seen time, firmware, battery, RSSI, boot type and last error from the request headers.
 
@@ -228,3 +228,15 @@ Up to 50 components, drawn in order, the last on top. `x`, `y` −2000 … 2000;
 | own | `parts` | list of `now`, `details`, `hours`, `forecast`, at least one. Parts that don't fit are left out, the last one first | all |
 
 The server fetches the weather in the background for the places on the boards; a panel request never waits for it, and new weather doesn't wake the panel. The box says "Choose a place" without a place and "No data" without weather from the last 6 h. Weather older than two fetch intervals, or than one interval plus 1 hour if that is sooner, is marked "as of HH:mm" (time of the place).
+
+**Calendar** (`calendar`, 264 × 248 by default). Today's events in the device's time zone, the next one white on black. No shared settings.
+
+| Settings | Name | Values | Default |
+|----------|------|--------|---------|
+| own | `link` | iCal address (`https`, `http` or `webcal`, ≤ 1000 characters), `""` = none | `""` |
+| own | `clock` | `"24"`, `"12"` (strings) | `"24"` |
+| own | `showCountdown` | true / false. Time until the next event, "in 2:18" | true |
+| own | `showPassed` | true / false. Passed events, where there is space left | true |
+| own | `strikePassed` | true / false | true |
+
+The server fetches the calendars on the boards every 15 minutes in the background; a panel request never waits for it. The box says "Choose a calendar" without a link and "No data" without a copy from the last 24 h. Times in a time zone the server doesn't know are read as local. Events repeating every second or minute are left out, and so are characters the font lacks, such as emoji.
