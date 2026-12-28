@@ -27,6 +27,11 @@ public static class WidgetEndpoints
             .Accepts<JsonObject>("application/json").ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        g.MapPost("/{type}/problems", FindProblemsAsync).WithName("FindWidgetProblems")
+            .WithSummary("What keeps a copy with the own settings in the body from showing everything, such as a link that can't be loaded.")
+            .Accepts<JsonObject>("application/json").Produces<IReadOnlyList<WidgetProblem>>().ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         app.MapGet("/api/places", SearchPlacesAsync)
             .AddEndpointFilter<AdminApiKeyFilter>()
             .WithTags("Widgets").WithName("SearchPlaces")
@@ -67,19 +72,34 @@ public static class WidgetEndpoints
 
     private static async Task<IResult> SaveSettingsAsync(string type, HttpRequest request, WidgetCatalog catalog, WidgetSettingsStore store, CancellationToken ct)
     {
+        var (widget, values, error) = await ReadAsync(type, w => w.SharedSettings, request, catalog, ct);
+        if (error is not null) return error;
+
+        await store.SaveAsync(widget!, values!, ct);
+        return Results.Ok(WidgetCatalog.WithDefaults(widget!.SharedSettings, values!));
+    }
+
+    private static async Task<IResult> FindProblemsAsync(string type, HttpRequest request, WidgetCatalog catalog, CancellationToken ct)
+    {
+        var (widget, values, error) = await ReadAsync(type, w => w.OwnSettings, request, catalog, ct);
+        return error ?? Results.Ok(await widget!.FindProblemsAsync(WidgetCatalog.WithDefaults(widget.OwnSettings, values!), ct));
+    }
+
+    /// <summary>The widget and the valid settings in the body, or the answer that says what is wrong.</summary>
+    private static async Task<(IWidget?, JsonObject?, IResult? Error)> ReadAsync(string type,
+        Func<IWidget, IReadOnlyList<WidgetSetting>> settings, HttpRequest request, WidgetCatalog catalog, CancellationToken ct)
+    {
         if (catalog.Find(type) is not { } widget)
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Not found", detail: $"Widget '{type}' does not exist.");
+            return (null, null, Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Not found", detail: $"Widget '{type}' does not exist."));
 
         JsonObject? values;
         try { values = await JsonSerializer.DeserializeAsync<JsonObject>(request.Body, WidgetSettingsStore.JsonOptions, ct); }
         catch (JsonException) { values = null; }
         if (values is null)
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["settings"] = ["A JSON object with the settings is required."] });
+            return (null, null, Results.ValidationProblem(new Dictionary<string, string[]> { ["settings"] = ["A JSON object with the settings is required."] }));
 
-        var errors = WidgetCatalog.Validate(widget.SharedSettings, values, "");
-        if (errors.Count > 0) return Results.ValidationProblem(errors);
-
-        await store.SaveAsync(widget, values, ct);
-        return Results.Ok(WidgetCatalog.WithDefaults(widget.SharedSettings, values));
+        var errors = WidgetCatalog.Validate(settings(widget), values, "");
+        if (errors.Count > 0) return (null, null, Results.ValidationProblem(errors));
+        return (widget, values, null);
     }
 }

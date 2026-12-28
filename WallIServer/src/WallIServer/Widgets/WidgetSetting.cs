@@ -7,7 +7,7 @@ using WallIServer.Security;
 namespace WallIServer.Widgets;
 
 [JsonConverter(typeof(CamelCaseEnumConverter<SettingKind>))]
-public enum SettingKind { Choice, Flags, Place }
+public enum SettingKind { Choice, Flags, Place, Toggle, Links }
 
 public sealed record SettingOption(string Value, string Label);
 
@@ -19,6 +19,8 @@ public sealed record WidgetSetting(string Name, string Label, SettingKind Kind, 
     IReadOnlyList<SettingOption>? Options = null, string? Hint = null)
 {
     public const int MaxPlaceNameLength = 100;
+    public const int MaxLinkLength = 1000;
+    public const int MaxLinks = 10;
 
     /// <summary>What is wrong with a value, or null when it is valid.</summary>
     public string? Error(JsonNode? value) => IsValid(value) ? null : Kind switch
@@ -27,6 +29,9 @@ public sealed record WidgetSetting(string Name, string Label, SettingKind Kind, 
         SettingKind.Flags => $"{Name} must list at least one of: {OptionValues}; each only once.",
         SettingKind.Place =>
             $"{Name} must be null or have a name of 1 to {MaxPlaceNameLength} characters without control characters, a latitude, a longitude and nothing else.",
+        SettingKind.Toggle => $"{Name} must be true or false.",
+        SettingKind.Links =>
+            $"{Name} must list at most {MaxLinks} addresses that start with https://, http:// or webcal://, each with at most {MaxLinkLength} characters.",
         _ => throw new InvalidOperationException($"Unknown setting kind {Kind}."),
     };
 
@@ -40,6 +45,10 @@ public sealed record WidgetSetting(string Name, string Label, SettingKind Kind, 
                 SettingKind.Choice => IsOption(json),
                 SettingKind.Flags => AreFlags(json),
                 SettingKind.Place => json.ValueKind == JsonValueKind.Null || IsPlace(json),
+                SettingKind.Toggle => json.ValueKind is JsonValueKind.True or JsonValueKind.False,
+                SettingKind.Links => json.ValueKind == JsonValueKind.Array && json.GetArrayLength() <= MaxLinks
+                    ? json.EnumerateArray().All(IsLink)
+                    : IsLink(json), // a single one needs no list
                 _ => false,
             };
         }
@@ -57,6 +66,17 @@ public sealed record WidgetSetting(string Name, string Label, SettingKind Kind, 
         if (json.ValueKind != JsonValueKind.Array || json.GetArrayLength() == 0) return false;
         var items = json.EnumerateArray().ToList();
         return items.All(IsOption) && items.Select(i => i.GetString()).Distinct().Count() == items.Count;
+    }
+
+    /// <summary>Whether it is an address, or empty.</summary>
+    private static bool IsLink(JsonElement json)
+    {
+        if (json.ValueKind != JsonValueKind.String) return false;
+        var value = json.GetString()!;
+        return value.Length == 0
+            || (value.Length <= MaxLinkLength && !value.Any(c => char.IsControl(c) || char.IsWhiteSpace(c))
+                && Uri.TryCreate(value, UriKind.Absolute, out var link) && link.Scheme is "https" or "http" or "webcal"
+                && link.Host.Length > 0);
     }
 
     private static bool IsPlace(JsonElement json) =>

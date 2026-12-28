@@ -230,7 +230,7 @@ public class WeatherDrawingTests
         Assert.True(DrawnInside(w, h, (canvas, box) => WeatherDrawing.Draw(canvas, box, view, All, "as of 14:30")) > 0);
         foreach (var part in All)
             Assert.True(DrawnInside(w, h, (canvas, box) => WeatherDrawing.Draw(canvas, box, view, [part], null)) > 0);
-        Assert.True(DrawnInside(w, h, (canvas, box) => WeatherDrawing.DrawMessage(canvas, box, "Choose a place")) > 0);
+        Assert.True(DrawnInside(w, h, (canvas, box) => WidgetCanvas.Message(canvas, box, "Choose a place")) > 0);
     }
 
     [Fact]
@@ -280,7 +280,7 @@ public class WeatherDrawingTests
         var box = SKRect.Create(-50, -50, w, h);
         foreach (var asOf in new[] { null, "as of 14:30" })
             WeatherDrawing.Draw(canvas, box, SampleWeather.View(), All, asOf);
-        WeatherDrawing.DrawMessage(canvas, box, "No data");
+        WidgetCanvas.Message(canvas, box, "No data");
     }
 
     [Fact]

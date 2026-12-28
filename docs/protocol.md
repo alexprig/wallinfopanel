@@ -74,7 +74,7 @@ A `200` with an `X-Format` other than `gray2`, a missing or wrong `Content-Lengt
 | Header | Meaning | Device rule |
 |--------|---------|-------------|
 | `X-Interval` | The device's regular interval in seconds | Clamp to **180 … 86400**, persist if changed |
-| `X-Next-Interval` | Optional. Seconds until the next wake, **this time only** (night pause, a new date, or set by the admin) | Clamp to **180 … 86400**, use for the next sleep instead of `X-Interval`, never persist |
+| `X-Next-Interval` | Optional. Seconds until the next wake, **this time only** (night pause, a new date, a calendar event, or set by the admin) | Clamp to **180 … 86400**, use for the next sleep instead of `X-Interval`, never persist |
 | `X-Low-Batt-mV` | Low-battery threshold for the LED warning on init runs | Accept 2800 … 4200, persist if changed |
 | `X-Url` | Move the device to a new update URL | Must start with `http://`, be ≤ 160 bytes and contain visible ASCII only. Stored as *pending*: the next cycle tries it. On success it becomes `url`; on failure the device falls back to the old `url` and drops the pending one |
 
@@ -89,7 +89,7 @@ A `200` with an `X-Format` other than `gray2`, a missing or wrong `Content-Lengt
 - **Clean-up:** after **4** polls in a row without a change while `X-Fast-Count` > 0, the 304 carries `X-Refresh: full`.
 - **Next interval:** `X-Next-Interval` is sent when the next wake differs from the regular interval. In this order:
   1. The value set by the admin (`nextIntervalSeconds`), for one sleep. It is sent again on a retry in the same wake, and after a wake that reported `X-Last-Error`.
-  2. If the board shows `{date}` and midnight comes before the regular wake, the wake moves to 60 s after midnight. `{time}` never shortens the interval.
+  2. If something on the board changes before the regular wake, the wake moves to 60 s after that change: midnight for `{date}`; the next start or end of an event, or midnight, for a `calendar` widget. `{time}` and the time until the next event never shorten the interval.
   3. The night pause: each device has an optional `nightStart`/`nightEnd` (`HH:mm`) and a `timeZone` (IANA, e.g. `Europe/Berlin`). If that wake falls inside the night, the seconds until `nightEnd` (local time), capped at 86400.
 - **Telemetry:** store last-seen time, firmware, battery, RSSI, boot type and last error from the request headers.
 
@@ -176,8 +176,9 @@ All admin endpoints require the header `X-Api-Key: <WallIServer:AdminApiKey>`.
 | GET | `/api/pictures/{id}` | — | PNG |
 | DELETE | `/api/pictures/{id}` | — | 204. **409** while a board uses it |
 | GET | `/api/parameters` | `device` (optional id, for its time zone) | `[{name, type, value, defaultFormat}]` |
-| GET | `/api/widgets` | — | `[{type, name, defaultWidth, defaultHeight, credit, creditUrl, sharedSettings, ownSettings, shared}]`: the widgets, their settings (`{name, label, kind, default, options, hint}`; `kind` is `choice`, `flags` or `place`) and the current shared values |
+| GET | `/api/widgets` | — | `[{type, name, defaultWidth, defaultHeight, credit, creditUrl, sharedSettings, ownSettings, shared}]`: the widgets, their settings (`{name, label, kind, default, options, hint}`; `kind` is `choice`, `flags`, `place`, `toggle` or `links`) and the current shared values |
 | PUT | `/api/widgets/{type}/settings` | JSON with the widget's shared settings; those left out get their defaults | all shared settings. 400 names the setting, 404 for an unknown widget |
+| POST | `/api/widgets/{type}/problems` | JSON with the own settings of a copy | `[{setting, index, message}]`: entries that can't be loaded, such as calendar links, and why. May take up to 5 s. 400 and 404 as above |
 | GET | `/api/places` | `query` (2 … 100 characters) | `[{name, region, latitude, longitude}]` from the place search. 400 for a query outside 2 … 100 characters, 502 if the search can't be reached |
 | GET | `/api/server-info` | — (**no key**, public) | `{addresses: string[], port: number}`: the server's private (RFC 1918) LAN IPv4 addresses and listening port. Never reports public/VPN addresses |
 
@@ -228,3 +229,18 @@ Up to 50 components, drawn in order, the last on top. `x`, `y` −2000 … 2000;
 | own | `parts` | list of `now`, `details`, `hours`, `forecast`, at least one. Parts that don't fit are left out, the last one first | all |
 
 The server fetches the weather in the background for the places on the boards; a panel request never waits for it, and new weather doesn't wake the panel. The box says "Choose a place" without a place and "No data" without weather from the last 6 h. Weather older than two fetch intervals, or than one interval plus 1 hour if that is sooner, is marked "as of HH:mm" (time of the place).
+
+**Calendar** (`calendar`, 264 × 248 by default). Today's events in the device's time zone, the next one white on black, and below them those of the next days. No shared settings.
+
+| Settings | Name | Values | Default |
+|----------|------|--------|---------|
+| own | `link` | list of up to 10 iCal addresses (`https`, `http` or `webcal`, ≤ 1000 characters each) or web page links of public Google calendars (`…?cid=`, `…/embed?src=`). A single one can be a plain string | `[]` |
+| own | `clock` | `"24"`, `"12"` (strings) | `"24"` |
+| own | `showCountdown` | true / false. Time until the next event, "in 2:18" | true |
+| own | `showPassed` | true / false. Passed events, where there is space left | true |
+| own | `showUpcoming` | true / false. Events that start in the next 14 days, where there is space left | true |
+| own | `strikePassed` | true / false | true |
+
+Everything is drawn in black and white, the titles of passed events dithered, so changes use the fast refresh (on a white or black `background`).
+
+The server fetches the calendars on the boards every 15 minutes in the background; a panel request never waits for it. The box says "Choose a calendar" without a link and "No data" without a copy from the last 24 h; if only some of several calendars lack one, the header says "1 calendar missing". An event that is in several calendars is shown once. Times in a time zone the server doesn't know are read as local. Damaged events and those repeating extremely often (such as every second or minute) are left out, and so are characters the font lacks, such as emoji.

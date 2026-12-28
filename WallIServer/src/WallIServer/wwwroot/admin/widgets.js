@@ -4,7 +4,7 @@
   'use strict';
 
   const { el, api, problemText } = WalliApi;
-  const SEARCH_DELAY = 300, MIN_QUERY = 2, MAX_QUERY = 100;
+  const SEARCH_DELAY = 300, MIN_QUERY = 2, MAX_QUERY = 100, MAX_LINKS = 10;
 
   let lastId = 0;                      // a dialog and the board's form can show the same setting
   const newId = () => `setting-${++lastId}`;
@@ -40,9 +40,19 @@
     }
   }
 
+  /** Puts problems ([{ setting, index, message }]) next to the entries of lists, such as links. */
+  function showProblems(nodes, problems) {
+    for (const node of nodes) {
+      const filled = [...node.querySelectorAll('.link-row')].filter((row) => row.querySelector('input').value.trim());
+      for (const slot of node.querySelectorAll('[data-slot=problem]')) slot.textContent = '';
+      for (const p of problems)
+        if (p.setting === node.dataset.setting && filled[p.index]) filled[p.index].querySelector('[data-slot=problem]').textContent = p.message;
+    }
+  }
+
   // ------------------------------------------------------------------ kinds of settings
 
-  const KINDS = { choice: choiceInput, flags: flagsInput, place: placeInput };
+  const KINDS = { choice: choiceInput, flags: flagsInput, place: placeInput, toggle: toggleInput, links: linksInput };
 
   function choiceInput(setting, value, change) {
     const select = el('select', { id: newId() },
@@ -62,6 +72,67 @@
     const title = el('span', { className: 'group-label', id: newId(), textContent: setting.label });
     const node = el('div', { className: 'field' }, title,
       ...boxes.map((b, i) => el('label', { className: 'check' }, b, setting.options[i].label)));
+    node.setAttribute('role', 'group');
+    node.setAttribute('aria-labelledby', title.id);
+    return node;
+  }
+
+  function toggleInput(setting, value, change) {
+    const box = el('input', { type: 'checkbox', checked: value });
+    box.addEventListener('change', () => change(box.checked));
+    return el('div', { className: 'field' }, el('label', { className: 'check' }, box, setting.label));
+  }
+
+  /**
+   * One field per link. A link is reported when it is complete: pasted, or typed and left. The server
+   * fetches what it gets.
+   */
+  function linksInput(setting, value, change) {
+    const title = el('span', { className: 'group-label', id: newId(), textContent: setting.label });
+    const rows = el('div', { className: 'links' });
+    const add = el('button', { type: 'button', className: 'btn btn-small', textContent: '+ Add link', onclick: () => addRow('').focus() });
+    const inputs = () => [...rows.querySelectorAll('input')];
+    const links = () => inputs().map((i) => i.value.trim()).filter(Boolean);
+    let reported = JSON.stringify([].concat(value).filter(Boolean)); // a single link can be saved without a list
+
+    const report = () => {
+      const now = JSON.stringify(links());
+      if (now !== reported) { reported = now; change(links()); }
+    };
+    const number = () => {
+      inputs().forEach((input, i) => input.setAttribute('aria-label', `${setting.label}, ${i + 1}`));
+      rows.querySelectorAll('button').forEach((button, i) => button.setAttribute('aria-label', `Remove link ${i + 1}`));
+      add.disabled = inputs().length >= MAX_LINKS;
+    };
+
+    function addRow(link) {
+      const input = el('input', { type: 'text', inputMode: 'url', value: link, placeholder: 'https://…', autocomplete: 'off', spellcheck: false });
+      input.addEventListener('change', report);
+      input.addEventListener('input', (e) => { if (e.inputType === 'insertFromPaste' || !input.value) report(); });
+      input.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();            // it must not submit the form
+        report();
+      });
+      const problem = el('small', { className: 'err' });
+      problem.dataset.slot = 'problem';
+      problem.setAttribute('role', 'status');
+      input.addEventListener('input', () => { problem.textContent = ''; }); // it was about the old link
+      const row = el('div', { className: 'link-row' }, input, el('button', { type: 'button', className: 'btn btn-small', textContent: '✕', title: 'Remove', onclick: () => {
+        row.remove();
+        if (!inputs().length) addRow('');
+        number();
+        report();
+        add.focus();                   // the button that was pressed is gone
+      } }), problem);
+      rows.append(row);
+      number();
+      return input;
+    }
+
+    for (const link of JSON.parse(reported)) addRow(link);
+    if (!inputs().length) addRow('');
+    const node = el('div', { className: 'field' }, title, rows, add);
     node.setAttribute('role', 'group');
     node.setAttribute('aria-labelledby', title.id);
     return node;
@@ -130,5 +201,5 @@
       el('div', { className: 'place-now' }, current, useDefault), search, message, results);
   }
 
-  window.WalliWidgets = { settingInputs, showErrors };
+  window.WalliWidgets = { settingInputs, showErrors, showProblems };
 })();
