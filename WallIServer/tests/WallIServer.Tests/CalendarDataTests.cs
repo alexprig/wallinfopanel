@@ -220,6 +220,8 @@ public class CalendarFetchTests : IDisposable
 {
     private const string Link = "https://calendar.test/private-SECRET/basic.ics";
 
+    private const string GoogleAddress = "https://calendar.google.com/calendar/ical/abc%40group.calendar.google.com/public/basic.ics";
+
     /// <summary>Collects everything the app logs.</summary>
     private sealed class FullLog : ILoggerProvider, ILogger
     {
@@ -270,10 +272,18 @@ public class CalendarFetchTests : IDisposable
     [InlineData("webcal://calendar.test/a.ics", "https://calendar.test/a.ics")]
     [InlineData("WEBCAL://calendar.test/a.ics", "https://calendar.test/a.ics")]
     [InlineData("http://calendar.test/a.ics", "http://calendar.test/a.ics")]
+    // "abc@group.calendar.google.com" in Base64, plain, and in the address of a page to embed
+    [InlineData("https://calendar.google.com/calendar/u/0?cid=YWJjQGdyb3VwLmNhbGVuZGFyLmdvb2dsZS5jb20", GoogleAddress)]
+    [InlineData("https://calendar.google.com/calendar/u/0/r?cid=YWJjQGdyb3VwLmNhbGVuZGFyLmdvb2dsZS5jb20=", GoogleAddress)]
+    [InlineData("https://calendar.google.com/calendar/render?cid=abc%40group.calendar.google.com", GoogleAddress)]
+    [InlineData("https://calendar.google.com/calendar/embed?src=abc%40group.calendar.google.com&ctz=Europe%2FWarsaw", GoogleAddress)]
+    [InlineData(GoogleAddress, GoogleAddress)]
+    [InlineData("https://calendar.google.com/calendar/u/0?cid=***", "https://calendar.google.com/calendar/u/0?cid=***")]
+    [InlineData("https://calendar.test/?cid=YWJjQGdyb3VwLmNhbGVuZGFyLmdvb2dsZS5jb20", "https://calendar.test/?cid=YWJjQGdyb3VwLmNhbGVuZGFyLmdvb2dsZS5jb20")]
     public async Task Fetches_TheAddress(string link, string address)
     {
         var data = await Client.FetchAsync(link, default);
-        Assert.Equal(address, _web.Asked!.ToString());
+        Assert.Equal(address, _web.Asked!.AbsoluteUri);
         Assert.Equal(_app.Time.Now, data.FetchedAt);
         Assert.Empty(data.Events);
     }

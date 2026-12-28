@@ -26,7 +26,7 @@ See at a glance what is next today, and how soon. This is the second widget and 
 | Show the time until the next event | on |
 | Show passed events | on |
 
-There are no shared settings. The hint at the link says that it must be an iCal address, not a link to a web page.
+There are no shared settings. The link can also be the web page link of a public Google calendar; other web pages don't work.
 
 ## What it shows
 

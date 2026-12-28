@@ -13,7 +13,7 @@ public static class CalendarSettings
     public static IReadOnlyList<WidgetSetting> Own { get; } =
     [
         new("link", "Calendar link", SettingKind.Link, "",
-            Hint: "The iCal address of a shared calendar (often ends in .ics), not a link to a web page. Anyone with the link can read the calendar."),
+            Hint: "The iCal address of a shared calendar (often ends in .ics), or the link of a public Google calendar. Anyone with the link can read the calendar."),
         new("clock", "Time format", SettingKind.Choice, "24", [new("24", "24 hours"), new("12", "12 hours")]),
         new("showCountdown", "Show the time until the next event", SettingKind.Toggle, true),
         new("showPassed", "Show passed events", SettingKind.Toggle, true, Hint: "Only where there is space left."),

@@ -233,7 +233,7 @@ The server fetches the weather in the background for the places on the boards; a
 
 | Settings | Name | Values | Default |
 |----------|------|--------|---------|
-| own | `link` | iCal address (`https`, `http` or `webcal`, ≤ 1000 characters), `""` = none | `""` |
+| own | `link` | iCal address (`https`, `http` or `webcal`, ≤ 1000 characters) or the web page link of a public Google calendar (`…?cid=`, `…/embed?src=`), `""` = none | `""` |
 | own | `clock` | `"24"`, `"12"` (strings) | `"24"` |
 | own | `showCountdown` | true / false. Time until the next event, "in 2:18" | true |
 | own | `showPassed` | true / false. Passed events, where there is space left | true |
