@@ -404,6 +404,17 @@ public class WidgetTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Links))]
-    public void Link_IsEmptyOrAnAddress(string? value, bool valid) =>
-        Assert.Equal(valid, new WidgetSetting("l", "L", SettingKind.Link, "").Error(value) is null);
+    public void Links_AreAddresses(string? value, bool valid)
+    {
+        var setting = new WidgetSetting("l", "L", SettingKind.Links, new JsonArray());
+        Assert.Equal(valid, setting.Error(value) is null); // a single one, without a list
+        Assert.Equal(valid, setting.Error(new JsonArray("https://example.test/", value)) is null);
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(10, true)]
+    [InlineData(11, false)]
+    public void Links_AreLimited(int count, bool valid) => Assert.Equal(valid, new WidgetSetting("l", "L", SettingKind.Links, new JsonArray())
+        .Error(new JsonArray([.. Enumerable.Repeat("https://example.test/", count).Select(l => (JsonNode)l)])) is null);
 }

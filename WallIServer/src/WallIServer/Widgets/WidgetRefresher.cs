@@ -15,8 +15,8 @@ public abstract class WidgetRefresher<TQuery, TData>(string type, WidgetDataCach
     private static readonly TimeSpan Every = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan KeepFor = TimeSpan.FromHours(24);
 
-    /// <summary>What a copy with these settings needs, or null for nothing.</summary>
-    protected abstract TQuery? QueryOf(JsonObject shared, JsonObject own);
+    /// <summary>What a copy with these settings needs.</summary>
+    protected abstract IEnumerable<TQuery> QueriesOf(JsonObject shared, JsonObject own);
 
     protected abstract TimeSpan IntervalOf(JsonObject shared);
 
@@ -48,7 +48,7 @@ public abstract class WidgetRefresher<TQuery, TData>(string type, WidgetDataCach
                 using (await devices.AcquireAsync(device.Id, ct))
                     board = await devices.LoadBoardAsync(device.Id, ct);
                 foreach (var c in board.Components.OfType<WidgetComponent>().Where(c => c.Widget == type))
-                    if (QueryOf(shared, WidgetCatalog.WithDefaults(widget.OwnSettings, c.Settings)) is { } query)
+                    foreach (var query in QueriesOf(shared, WidgetCatalog.WithDefaults(widget.OwnSettings, c.Settings)))
                         queries.TryAdd(cache.KeyOf(query), query);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)

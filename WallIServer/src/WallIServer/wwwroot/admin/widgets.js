@@ -4,7 +4,7 @@
   'use strict';
 
   const { el, api, problemText } = WalliApi;
-  const SEARCH_DELAY = 300, MIN_QUERY = 2, MAX_QUERY = 100;
+  const SEARCH_DELAY = 300, MIN_QUERY = 2, MAX_QUERY = 100, MAX_LINKS = 10;
 
   let lastId = 0;                      // a dialog and the board's form can show the same setting
   const newId = () => `setting-${++lastId}`;
@@ -42,7 +42,7 @@
 
   // ------------------------------------------------------------------ kinds of settings
 
-  const KINDS = { choice: choiceInput, flags: flagsInput, place: placeInput, toggle: toggleInput, link: linkInput };
+  const KINDS = { choice: choiceInput, flags: flagsInput, place: placeInput, toggle: toggleInput, links: linksInput };
 
   function choiceInput(setting, value, change) {
     const select = el('select', { id: newId() },
@@ -73,22 +73,55 @@
     return el('div', { className: 'field' }, el('label', { className: 'check' }, box, setting.label));
   }
 
-  /** Reports a link when it is complete: pasted, or typed and left. The server fetches what it gets. */
-  function linkInput(setting, value, change) {
-    const input = el('input', { type: 'text', inputMode: 'url', id: newId(), value, placeholder: 'https://…', autocomplete: 'off', spellcheck: false });
-    let reported = value;
+  /**
+   * One field per link. A link is reported when it is complete: pasted, or typed and left. The server
+   * fetches what it gets.
+   */
+  function linksInput(setting, value, change) {
+    const title = el('span', { className: 'group-label', id: newId(), textContent: setting.label });
+    const rows = el('div', { className: 'links' });
+    const add = el('button', { type: 'button', className: 'btn btn-small', textContent: '+ Add link', onclick: () => addRow('').focus() });
+    const inputs = () => [...rows.querySelectorAll('input')];
+    const links = () => inputs().map((i) => i.value.trim()).filter(Boolean);
+    let reported = JSON.stringify([].concat(value).filter(Boolean)); // a single link can be saved without a list
+
     const report = () => {
-      const link = input.value.trim();
-      if (link !== reported) change(reported = link);
+      const now = JSON.stringify(links());
+      if (now !== reported) { reported = now; change(links()); }
     };
-    input.addEventListener('change', report);
-    input.addEventListener('input', (e) => { if (e.inputType === 'insertFromPaste' || !input.value) report(); });
-    input.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' || e.isComposing) return;
-      e.preventDefault();              // it must not submit the form
-      report();
-    });
-    return el('div', { className: 'field' }, el('label', { htmlFor: input.id, textContent: setting.label }), input);
+    const number = () => {
+      inputs().forEach((input, i) => input.setAttribute('aria-label', `${setting.label}, ${i + 1}`));
+      rows.querySelectorAll('button').forEach((button, i) => button.setAttribute('aria-label', `Remove link ${i + 1}`));
+      add.disabled = inputs().length >= MAX_LINKS;
+    };
+
+    function addRow(link) {
+      const input = el('input', { type: 'text', inputMode: 'url', value: link, placeholder: 'https://…', autocomplete: 'off', spellcheck: false });
+      input.addEventListener('change', report);
+      input.addEventListener('input', (e) => { if (e.inputType === 'insertFromPaste' || !input.value) report(); });
+      input.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();            // it must not submit the form
+        report();
+      });
+      const row = el('div', { className: 'link-row' }, input, el('button', { type: 'button', className: 'btn btn-small', textContent: '✕', title: 'Remove', onclick: () => {
+        row.remove();
+        if (!inputs().length) addRow('');
+        number();
+        report();
+        add.focus();                   // the button that was pressed is gone
+      } }));
+      rows.append(row);
+      number();
+      return input;
+    }
+
+    for (const link of JSON.parse(reported)) addRow(link);
+    if (!inputs().length) addRow('');
+    const node = el('div', { className: 'field' }, title, rows, add);
+    node.setAttribute('role', 'group');
+    node.setAttribute('aria-labelledby', title.id);
+    return node;
   }
 
   function placeInput(setting, value, change, emptyPlace) {

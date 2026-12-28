@@ -42,10 +42,10 @@ public class CalendarWidgetTests : IDisposable
 
     private static byte[] Message(string message) => Drawn((canvas, box) => WidgetCanvas.Message(canvas, box, message));
 
-    private byte[] Shown()
+    private byte[] Shown(IReadOnlyList<CalendarEntry>? events = null, int missing = 0)
     {
-        var view = CalendarView.Create(new(_app.Time.Now, _app.Calendar.Events), new(), _app.Time.Now, TimeZoneInfo.Utc);
-        return Drawn((canvas, box) => CalendarDrawing.Draw(canvas, box, view, twelveHours: false, strikePassed: true));
+        var view = CalendarView.Create(events ?? _app.Calendar.Events, new(), _app.Time.Now, TimeZoneInfo.Utc);
+        return Drawn((canvas, box) => CalendarDrawing.Draw(canvas, box, view, twelveHours: false, strikePassed: true, missing));
     }
 
     private async Task<HttpResponseMessage> PollAsync(string? etag = null, params BoardComponent[] components)
@@ -79,7 +79,7 @@ public class CalendarWidgetTests : IDisposable
         var w = Assert.Single((await _admin.GetFromJsonAsync<JsonElement>("/api/widgets")).EnumerateArray(),
             w => w.GetProperty("type").GetString() == "calendar");
         Assert.Empty(w.GetProperty("sharedSettings").EnumerateArray());
-        Assert.Equal(["link", "clock", "showCountdown", "showPassed", "strikePassed"],
+        Assert.Equal(["link", "clock", "showCountdown", "showPassed", "showUpcoming", "strikePassed"],
             w.GetProperty("ownSettings").EnumerateArray().Select(s => s.GetProperty("name").GetString()));
     }
 
@@ -148,5 +148,27 @@ public class CalendarWidgetTests : IDisposable
         var res = await SendAsync(HttpMethod.Put, "/api/devices/hall/board", Calendar("calendar.test"));
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
         Assert.Contains("components[0].settings.link", await res.Content.ReadAsStringAsync());
+    }
+
+    private static WidgetComponent Calendars(params string[] links) =>
+        Calendar() with { Settings = new JsonObject { ["link"] = new JsonArray([.. links.Select(l => (JsonNode)l)]) } };
+
+    [Fact]
+    public async Task SeveralCalendars_AreMerged_AndCommonEventsShownOnce()
+    {
+        const string other = "https://calendar.test/b.ics";
+        CalendarEntry[] mine = [Event("Dentist", 14, 18), Event("Dinner", 19, 0)], theirs = [Event("Gym", 16, 0), Event("Dinner", 19, 0)];
+        _app.Calendar.ByLink = new() { [Link] = mine, [other] = theirs };
+
+        Assert.Equal(PngPreview.Render(Shown([.. mine, theirs[0]])), await PreviewAsync(Calendars(Link, "", other, Link)));
+        Assert.Equal([Link, other], _app.Calendar.Fetched.Order());
+    }
+
+    [Fact]
+    public async Task AMissingCalendar_IsMentioned_AndTheOthersAreShown()
+    {
+        await PreviewAsync(Calendar());
+        Assert.Equal(Shown(missing: 1), await (await PollAsync(null, Calendars(Link, "https://calendar.test/b.ics"))).Content.ReadAsByteArrayAsync());
+        Assert.NotEqual(Shown(), Shown(missing: 1));
     }
 }

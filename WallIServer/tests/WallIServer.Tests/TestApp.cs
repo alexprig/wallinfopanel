@@ -67,6 +67,8 @@ public sealed class FakeCalendarSource(TimeProvider time) : ICalendarSource
     private readonly ConcurrentQueue<string> _fetched = new();
 
     public IReadOnlyList<CalendarEntry> Events { get; set; } = [];
+    /// <summary>Events of single links, instead of <see cref="Events"/>.</summary>
+    public Dictionary<string, IReadOnlyList<CalendarEntry>> ByLink { get; set; } = [];
     /// <summary>When set, every call fails with it.</summary>
     public CalendarException? Failure { get; set; }
     public IReadOnlyList<string> Fetched => [.. _fetched];
@@ -74,7 +76,7 @@ public sealed class FakeCalendarSource(TimeProvider time) : ICalendarSource
     public Task<CalendarData> FetchAsync(string link, CancellationToken ct)
     {
         _fetched.Enqueue(link);
-        return Failure is null ? Task.FromResult(new CalendarData(time.GetUtcNow(), Events)) : Task.FromException<CalendarData>(Failure);
+        return Failure is null ? Task.FromResult(new CalendarData(time.GetUtcNow(), ByLink.GetValueOrDefault(link, Events))) : Task.FromException<CalendarData>(Failure);
     }
 }
 

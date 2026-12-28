@@ -23,7 +23,7 @@ public class CalendarViewTests
         new(title, new(2026, 11, first), new(2026, 11, after), CalendarClock.AllDay);
 
     private static CalendarView View(DateTimeOffset now, CalendarOptions options, params CalendarEntry[] events) =>
-        CalendarView.Create(new CalendarData(now, events), options, now.ToUniversalTime(), Berlin);
+        CalendarView.Create(events, options, now.ToUniversalTime(), Berlin);
 
     private static readonly CalendarEntry[] Sample = [Hour("Lunch", 12, 30), Hour("Dentist", 10), Hour("Stand-up", 8, 30), Days("Fair", 20, 23)];
 
@@ -106,6 +106,34 @@ public class CalendarViewTests
     public void Titles_AreMadePrintable(string title, string expected) =>
         Assert.Equal(expected, Assert.Single(View(At(21, 9), Default, Hour(title, 10)).Rows).Title);
 
+    [Fact]
+    public void NextDays_AreListedOnce_ByDay()
+    {
+        CalendarEntry[] events =
+        [
+            Days("Today", 21, 22), Days("Running", 20, 25), Hour("Dinner", 19),
+            Event("Late", At(22, 23, 30), At(23, 1)), Days("Paper", 22, 23), Days("Trip", 24, 27), Event("Gym", At(24, 8), At(24, 9)),
+            new("Day 14", new(2026, 12, 5), new(2026, 12, 6), CalendarClock.AllDay), new("Day 15", new(2026, 12, 6), new(2026, 12, 7), CalendarClock.AllDay),
+        ];
+
+        var view = View(At(21, 9), Default, events);
+        Assert.Equal([new("Tomorrow", "Paper"), new("", "23:30 Late"), new("Tue 24 Nov", "Trip"), new("", "08:00 Gym"), new("Sat 5 Dec", "Day 14")], view.Upcoming);
+        Assert.Equal(3, view.EventCount);
+
+        Assert.Equal("11:30 PM Late", View(At(21, 9), new(TwelveHours: true), events).Upcoming[1].Title);
+        Assert.Empty(View(At(21, 9), new(ShowUpcoming: false), events).Upcoming);
+    }
+
+    [Fact]
+    public void NextDays_OnlyFillFreeSpace()
+    {
+        var tomorrow = Days("Paper", 22, 23);
+        int full = 21 + 4 * 23; // the header and four rows
+        Assert.Equal(Draw(View(At(21, 9), Default, Sample), 252, full), Draw(View(At(21, 9), Default, [.. Sample, tomorrow]), 252, full));
+        Assert.NotEqual(Draw(View(At(21, 9), Default, Sample), 252, full + 23), Draw(View(At(21, 9), Default, [.. Sample, tomorrow]), 252, full + 23));
+        Assert.NotEqual(Draw(View(At(21, 9), Default)), Draw(View(At(21, 9), Default, tomorrow)));
+    }
+
     /// <summary>P = passed, N = next, others later.</summary>
     [Theory]
     [InlineData("P1 P2 N3 L4 L5", 5, "P1 P2 N3 L4 L5", 0)]
@@ -119,7 +147,7 @@ public class CalendarViewTests
     public void Fit_KeepsWhatMatters(string all, int capacity, string shown, int more)
     {
         var rows = all.Split(' ').Select(t => new CalendarRow("", t, t[0] switch { 'P' => RowState.Passed, 'N' => RowState.Next, _ => RowState.Later })).ToList();
-        var fit = new CalendarView(rows.Count, rows, null, default).Fit(capacity);
+        var fit = new CalendarView(rows.Count, rows, [], null, default).Fit(capacity);
         Assert.Equal((shown, more), (string.Join(' ', fit.Rows.Select(r => r.Title)), fit.More));
     }
 
@@ -161,7 +189,7 @@ public class CalendarViewTests
     [Fact]
     public void AnyBox_CanBeDrawn()
     {
-        var views = new[] { View(At(21, 9), Default), View(At(21, 9), Default, Sample), View(At(21, 23), new(ShowPassed: false), Hour("A", 10)) };
+        var views = new[] { View(At(21, 9), Default), View(At(21, 9), Default, Sample), View(At(21, 23), new(ShowPassed: false), Hour("A", 10)), View(At(21, 9), Default, Days("Paper", 22, 23)) };
         using var bitmap = new SKBitmap(Gray2.Width, Gray2.Height);
         using var canvas = new SKCanvas(bitmap);
         foreach (var view in views)

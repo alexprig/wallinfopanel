@@ -35,7 +35,7 @@ public class CalendarReaderTests
     [Fact]
     public void OnlyTheDaysAroundNow() => AssertOnlyGood(Read(Good,
         Event("SUMMARY:Old\nDTSTART:20261110T100000Z\nDTEND:20261110T110000Z"),
-        Event("SUMMARY:Far\nDTSTART:20261201T100000Z\nDTEND:20261201T110000Z")));
+        Event("SUMMARY:Far\nDTSTART:20261220T100000Z\nDTEND:20261220T110000Z")));
 
     [Fact]
     public void Repeats_KeepTheirLocalTime_OverATimeChange()
@@ -178,8 +178,8 @@ public class CalendarReaderTests
     [Fact]
     public void OldRepeats_AreStillShown()
     {
-        Assert.Equal(6, Read(Event("SUMMARY:Daily\nDTSTART:19700101T100000Z\nRRULE:FREQ=DAILY")).Count);
-        Assert.Equal(6 * 24, Read(Event("SUMMARY:Hourly\nDTSTART:20200101T000000Z\nRRULE:FREQ=HOURLY")).Count);
+        Assert.Equal(19, Read(Event("SUMMARY:Daily\nDTSTART:19700101T100000Z\nRRULE:FREQ=DAILY")).Count);
+        Assert.Equal(19 * 24, Read(Event("SUMMARY:Hourly\nDTSTART:20200101T000000Z\nRRULE:FREQ=HOURLY")).Count);
         Assert.Single(Read(Event("SUMMARY:Birthday\nDTSTART;VALUE=DATE:19001121\nRRULE:FREQ=YEARLY")));
     }
 
@@ -349,7 +349,7 @@ public class CalendarFetchTests : IDisposable
         static WidgetComponent Copy(string link) => new() { Widget = "calendar", W = 264, H = 248, Settings = new JsonObject { ["link"] = link } };
         await _app.CreateDeviceAsync("hall");
         await _app.CreateDeviceAsync("desk");
-        await _app.SetBoardAsync("hall", Copy(Link), Copy(""), Copy("https://calendar.test/b.ics"));
+        await _app.SetBoardAsync("hall", Copy(Link), new WidgetComponent { Widget = "calendar", W = 264, H = 248, Settings = new JsonObject { ["link"] = new JsonArray(Link, "https://calendar.test/b.ics") } });
         await _app.SetBoardAsync("desk", Copy(Link));
 
         await Refresher().RunOnceAsync(default);

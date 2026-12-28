@@ -229,14 +229,15 @@ Up to 50 components, drawn in order, the last on top. `x`, `y` −2000 … 2000;
 
 The server fetches the weather in the background for the places on the boards; a panel request never waits for it, and new weather doesn't wake the panel. The box says "Choose a place" without a place and "No data" without weather from the last 6 h. Weather older than two fetch intervals, or than one interval plus 1 hour if that is sooner, is marked "as of HH:mm" (time of the place).
 
-**Calendar** (`calendar`, 264 × 248 by default). Today's events in the device's time zone, the next one white on black. No shared settings.
+**Calendar** (`calendar`, 264 × 248 by default). Today's events in the device's time zone, the next one white on black, and below them those of the next days. No shared settings.
 
 | Settings | Name | Values | Default |
 |----------|------|--------|---------|
-| own | `link` | iCal address (`https`, `http` or `webcal`, ≤ 1000 characters) or the web page link of a public Google calendar (`…?cid=`, `…/embed?src=`), `""` = none | `""` |
+| own | `link` | list of up to 10 iCal addresses (`https`, `http` or `webcal`, ≤ 1000 characters each) or web page links of public Google calendars (`…?cid=`, `…/embed?src=`). A single one can be a plain string | `[]` |
 | own | `clock` | `"24"`, `"12"` (strings) | `"24"` |
 | own | `showCountdown` | true / false. Time until the next event, "in 2:18" | true |
 | own | `showPassed` | true / false. Passed events, where there is space left | true |
+| own | `showUpcoming` | true / false. Events that start in the next 14 days, where there is space left | true |
 | own | `strikePassed` | true / false | true |
 
-The server fetches the calendars on the boards every 15 minutes in the background; a panel request never waits for it. The box says "Choose a calendar" without a link and "No data" without a copy from the last 24 h. Times in a time zone the server doesn't know are read as local. Damaged events and those repeating extremely often (such as every second or minute) are left out, and so are characters the font lacks, such as emoji.
+The server fetches the calendars on the boards every 15 minutes in the background; a panel request never waits for it. The box says "Choose a calendar" without a link and "No data" without a copy from the last 24 h; if only some of several calendars lack one, the header says "1 calendar missing". An event that is in several calendars is shown once. Times in a time zone the server doesn't know are read as local. Damaged events and those repeating extremely often (such as every second or minute) are left out, and so are characters the font lacks, such as emoji.

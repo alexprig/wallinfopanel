@@ -13,7 +13,7 @@ namespace WallIServer.Widgets.Calendar;
 internal static partial class CalendarReader
 {
     // Data is shown for up to a day, and "today" can start or end up to 14 hours away from UTC.
-    private const int DaysBefore = 2, DaysAfter = 4;
+    private const int DaysBefore = 2, DaysAfter = CalendarView.UpcomingDays + 3;
 
     // Events can come from strangers, so what one of them can cost is limited.
     private const int MaxTitleLength = 200, MaxEntriesPerEvent = 500, MaxEntries = 5000;

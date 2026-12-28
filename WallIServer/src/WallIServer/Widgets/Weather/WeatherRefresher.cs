@@ -8,7 +8,8 @@ public sealed class WeatherRefresher(WeatherCache cache, DeviceStore devices, Wi
     WidgetSettingsStore settings, TimeProvider time, ILogger<WeatherRefresher> log)
     : WidgetRefresher<Place, WeatherData>(WeatherSettings.Type, cache, devices, widgets, settings, time, log)
 {
-    protected override Place? QueryOf(JsonObject shared, JsonObject own) => WeatherSettings.PlaceOf(shared, own);
+    protected override IEnumerable<Place> QueriesOf(JsonObject shared, JsonObject own) =>
+        WeatherSettings.PlaceOf(shared, own) is { } place ? [place] : [];
 
     protected override TimeSpan IntervalOf(JsonObject shared) => WeatherSettings.RefreshInterval(shared);
 }

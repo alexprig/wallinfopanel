@@ -1,6 +1,6 @@
 namespace WallIServer.Widgets.Calendar;
 
-/// <summary>Today's events of a shared calendar.</summary>
+/// <summary>Today's events of shared calendars, and those of the next days.</summary>
 /// <param name="maxWait">How long the editor waits for a calendar that has to be fetched first; 5 s by default.</param>
 public sealed class CalendarWidget(CalendarCache cache, TimeSpan? maxWait = null) : IWidget
 {
@@ -17,15 +17,20 @@ public sealed class CalendarWidget(CalendarCache cache, TimeSpan? maxWait = null
 
     public async Task<PreparedWidget> PrepareAsync(WidgetContext context, CancellationToken ct)
     {
-        if (CalendarSettings.LinkOf(context.Own) is not { } link) return Message("Choose a calendar");
-        var data = context.MayWait
-            ? await cache.ReadOrFetchAsync(link, _maxWait, ct)
-            : await cache.ReadAsync(link, ct);
-        if (data is null || !CalendarCache.CanBeShown(data, context.Now)) return Message("No data");
+        var links = CalendarSettings.LinksOf(context.Own);
+        if (links.Count == 0) return Message("Choose a calendar");
+        // All at once: several new calendars take one wait, not one each.
+        var calendars = await Task.WhenAll(links.Select(link => context.MayWait
+            ? cache.ReadOrFetchAsync(link, _maxWait, ct)
+            : cache.ReadAsync(link, ct)));
+        var usable = calendars.OfType<CalendarData>().Where(c => CalendarCache.CanBeShown(c, context.Now)).ToList();
+        if (usable.Count == 0) return Message("No data");
 
         var options = CalendarSettings.OptionsOf(context.Own);
-        var view = CalendarView.Create(data, options, context.Now, context.TimeZone);
-        return new((canvas, box) => CalendarDrawing.Draw(canvas, box, view, options.TwelveHours, options.StrikePassed), view.NextChange);
+        // An event that is in several calendars, such as a common appointment, is shown once.
+        var view = CalendarView.Create([.. usable.SelectMany(c => c.Events).Distinct()], options, context.Now, context.TimeZone);
+        int missing = links.Count - usable.Count;
+        return new((canvas, box) => CalendarDrawing.Draw(canvas, box, view, options.TwelveHours, options.StrikePassed, missing), view.NextChange);
     }
 
     private static PreparedWidget Message(string message) =>

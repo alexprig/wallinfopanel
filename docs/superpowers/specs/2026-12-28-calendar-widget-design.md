@@ -12,7 +12,7 @@ See at a glance what is next today, and how soon. This is the second widget and 
 - The next event is white text on a rounded black rectangle. This is fixed, not an option.
 - The panel never waits for the internet. The firmware and the panel protocol don't change.
 
-**Not included:** week view, several calendars in one widget, password-protected calendars, a highlight color.
+**Not included:** week view, password-protected calendars, a highlight color.
 
 **It has failed if** the highlight stays on an event long after it started, or a calendar outage stops a board from updating.
 
@@ -20,11 +20,12 @@ See at a glance what is next today, and how soon. This is the second widget and 
 
 | Setting | Default |
 |---|---|
-| Calendar link (iCal address: `https`, `http` or `webcal`) | none |
+| Calendar links, up to 10 (iCal addresses: `https`, `http` or `webcal`) | none |
 | Time format: 24h, 12h | 24h |
 | Strike out passed events | on |
 | Show the time until the next event | on |
 | Show passed events | on |
+| Show the next days | on |
 
 There are no shared settings. The link can also be the web page link of a public Google calendar; other web pages don't work.
 
@@ -36,6 +37,7 @@ There are no shared settings. The link can also be the web page link of a public
 - **All-day events:** at the top, without a time, never "next".
 - **Today** is the day in the panel's time zone. An event from yesterday that is still running today is included *(my call)*.
 - Lines, passed events and text use only what the sample uses. The black rectangle and the countdown have hard edges in black and white, so a changed countdown alone can use the fast refresh.
+- **Next days** (added on 2026-12-28): where today leaves space, the events that start in the next 14 days, with "Tomorrow" or a date like "Mon 4 Jan" in front. They are never highlighted, and one that takes several days is listed once.
 
 ## Too little space
 
@@ -54,6 +56,7 @@ There are no shared settings. The link can also be the web page link of a public
 |---|---|
 | No link | "Choose a calendar" |
 | Never fetched, or older than 24 h *(my call)* | "No data" |
+| Some of several calendars can't be shown | the events of the others, and "1 calendar missing" in the header |
 | Nothing today | "No events today" |
 
 ## Extra updates

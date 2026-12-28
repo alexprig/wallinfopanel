@@ -8,7 +8,7 @@ public sealed class CalendarRefresher(CalendarCache cache, DeviceStore devices, 
     WidgetSettingsStore settings, TimeProvider time, ILogger<CalendarRefresher> log)
     : WidgetRefresher<string, CalendarData>(CalendarSettings.Type, cache, devices, widgets, settings, time, log)
 {
-    protected override string? QueryOf(JsonObject shared, JsonObject own) => CalendarSettings.LinkOf(own);
+    protected override IEnumerable<string> QueriesOf(JsonObject shared, JsonObject own) => CalendarSettings.LinksOf(own);
 
     protected override TimeSpan IntervalOf(JsonObject shared) => TimeSpan.FromMinutes(15);
 }
