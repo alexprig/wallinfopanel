@@ -16,25 +16,28 @@ internal static class WidgetCanvas
     public const float CapHeight = 0.714f;
 
     /// <summary>One line in the middle of the box, instead of the content.</summary>
-    public static void Message(SKCanvas canvas, SKRect box, string message)
+    public static void Message(SKCanvas canvas, SKRect box, string message, bool sharp = false)
     {
         float size = Math.Min(15, box.Height * 0.7f);
         Text(canvas, message, box.MidX, box.MidY + size * CapHeight / 2, size, Black,
-            align: SKTextAlign.Center, maxWidth: box.Width * 0.9f);
+            align: SKTextAlign.Center, maxWidth: box.Width * 0.9f, sharp: sharp);
     }
 
     /// <summary>Text on the baseline y. Text wider than <paramref name="maxWidth"/> gets a smaller font.</summary>
     /// <param name="spacing">Extra space between letters, as a share of the font size.</param>
     /// <param name="sharp">Hard edges: only pixels of exactly this colour.</param>
+    /// <param name="dithered">Leaves out every other pixel: grey for the eye, without using grey. For sharp text.</param>
     public static void Text(SKCanvas canvas, string text, float x, float y, float size, SKColor color, bool bold = false,
-        SKTextAlign align = SKTextAlign.Left, float spacing = 0, float maxWidth = float.PositiveInfinity, bool sharp = false)
+        SKTextAlign align = SKTextAlign.Left, float spacing = 0, float maxWidth = float.PositiveInfinity, bool sharp = false, bool dithered = false)
     {
         size = FittingSize(text, size, bold, spacing, maxWidth);
         using var font = Font(size, bold);
-        if (sharp) font.Edging = SKFontEdging.Alias;
-        using var paint = new SKPaint { Color = color, IsAntialias = !sharp };
+        if (sharp) (font.Edging, font.Subpixel) = (SKFontEdging.Alias, false); // sharp letters need whole pixels
+        using var pattern = dithered ? EveryOtherPixel(color) : null;
+        using var paint = new SKPaint { Color = color, IsAntialias = !sharp, Shader = pattern };
         x -= align switch { SKTextAlign.Center => 0.5f, SKTextAlign.Right => 1f, _ => 0f } * Width(text, size, bold, spacing);
         y = MathF.Round(y); // sharper letters
+        if (sharp) x = MathF.Round(x);
         if (spacing == 0)
         {
             canvas.DrawText(text, x, y, SKTextAlign.Left, font, paint);
@@ -85,6 +88,24 @@ internal static class WidgetCanvas
     {
         using var font = Font(size, bold);
         return font.MeasureText(text) + spacing * size * (text.Length - 1);
+    }
+
+    /// <summary>A checkerboard of the colour and nothing, in pixels of the panel.</summary>
+    private static SKShader EveryOtherPixel(SKColor color)
+    {
+        using var tile = new SKBitmap(2, 2);
+        tile.Erase(SKColors.Transparent);
+        tile.SetPixel(0, 0, color);
+        tile.SetPixel(1, 1, color);
+        return SKShader.CreateBitmap(tile, SKShaderTileMode.Repeat, SKShaderTileMode.Repeat);
+    }
+
+    /// <summary>A line of dots, for a light line without grey.</summary>
+    public static void DottedLine(SKCanvas canvas, float left, float right, float y, SKColor color, int gap)
+    {
+        using var paint = new SKPaint { Color = color, IsAntialias = false };
+        int end = (int)MathF.Round(right);
+        for (int x = (int)MathF.Round(left); x < end; x += gap + 1) canvas.DrawRect(x, MathF.Round(y), 1, 1, paint);
     }
 
     private static SKFont Font(float size, bool bold) => new(bold ? BoardFonts.Bold : BoardFonts.Regular, size)

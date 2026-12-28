@@ -5,7 +5,8 @@ namespace WallIServer.Widgets.Calendar;
 
 /// <summary>
 /// Draws the events like the agenda of <c>samples/make_dashboard.html</c>. Numbers in here are pixels of that
-/// sample; they are multiplied by the scale.
+/// sample; they are multiplied by the scale. Unlike there, everything is pure black or white with hard edges:
+/// the panel can refresh the changed parts without flashing only when no changed pixel is grey.
 /// </summary>
 public static class CalendarDrawing
 {
@@ -39,10 +40,10 @@ public static class CalendarDrawing
             var nothing = view.EventCount == 0 ? "No events today" : "No more events today";
             if (capacity == 1 || view.Upcoming.Count == 0)
             {
-                Message(canvas, new SKRect(box.Left, top, box.Right, box.Bottom), nothing);
+                Message(canvas, new SKRect(box.Left, top, box.Right, box.Bottom), nothing, sharp: true);
                 return;
             }
-            Text(canvas, nothing, box.Left + Margin * scale, Baseline(top, scale), TitleSize * scale, DarkGrey, maxWidth: box.Width - 2 * Margin * scale);
+            Sharp(canvas, nothing, box.Left + Margin * scale, Baseline(top, scale), TitleSize * scale, Black, maxWidth: box.Width - 2 * Margin * scale);
             used = 1;
         }
         DrawUpcoming(canvas, box, top + used * RowHeight * scale, scale, [.. view.Upcoming.Take(capacity - used)]);
@@ -56,11 +57,11 @@ public static class CalendarDrawing
 
             bool last = i == rows.Count - 1;
             if (rows[i].State != RowState.Next && (last ? more > 0 : rows[i + 1].State != RowState.Next))
-                HorizontalLine(canvas, box.Left + Margin * scale, box.Right - Margin * scale, y + (RowHeight - 1) * scale, scale, LightGrey);
+                DottedLine(canvas, box.Left + Margin * scale, box.Right - Margin * scale, y + (RowHeight - 1) * scale, Black, gap: 2);
         }
         if (more > 0)
-            Text(canvas, $"+{more} more", box.Left + titleOffset, Baseline(top + rows.Count * RowHeight * scale, scale),
-                TimeSize * scale, DarkGrey, maxWidth: box.Width - titleOffset);
+            Sharp(canvas, $"+{more} more", box.Left + titleOffset, Baseline(top + rows.Count * RowHeight * scale, scale),
+                TimeSize * scale, Black, maxWidth: box.Width - titleOffset);
     }
 
     /// <summary>The next days below today's events, set apart by a darker line.</summary>
@@ -73,9 +74,12 @@ public static class CalendarDrawing
         {
             float y = MathF.Round(top + i * RowHeight * scale), baseline = Baseline(y, scale);
             if (rows[i].Day.Length > 0) // events of one day belong together
-                HorizontalLine(canvas, left, right, y - scale, scale, i == 0 ? DarkGrey : LightGrey);
-            Text(canvas, rows[i].Day, left, baseline, TimeSize * scale, DarkGrey, bold: true);
-            Text(canvas, Shortened(rows[i].Title, TitleSize * scale, false, right - x), x, baseline, TitleSize * scale, Black);
+            {
+                if (i == 0) HorizontalLine(canvas, left, right, y - scale, scale, Black);
+                else DottedLine(canvas, left, right, y - scale, Black, gap: 2);
+            }
+            Sharp(canvas, rows[i].Day, left, baseline, TimeSize * scale, Black, bold: true);
+            Sharp(canvas, Shortened(rows[i].Title, TitleSize * scale, false, right - x), x, baseline, TitleSize * scale, Black);
         }
     }
 
@@ -85,30 +89,34 @@ public static class CalendarDrawing
 
     private static float Baseline(float top, float scale) => top + 15 * scale;
 
+    private static void Sharp(SKCanvas canvas, string text, float x, float y, float size, SKColor color, bool bold = false,
+        SKTextAlign align = SKTextAlign.Left, float spacing = 0, float maxWidth = float.PositiveInfinity, bool dithered = false) =>
+        Text(canvas, text, x, y, size, color, bold, align, spacing, maxWidth, sharp: true, dithered);
+
     private static string Counted(int count, string what) => count == 1 ? $"1 {what}" : $"{count} {what}s";
 
     private static void DrawHeader(SKCanvas canvas, SKRect box, float scale, string note)
     {
         float y = box.Top + 12 * scale, size = 11 * scale, half = box.Width / 2 - 6 * scale;
-        Text(canvas, "TODAY", box.Left + 4 * scale, y, size, Black, bold: true, spacing: 0.13f, maxWidth: half);
-        Text(canvas, note, box.Right - 4 * scale, y, size, DarkGrey,
+        Sharp(canvas, "TODAY", box.Left + 4 * scale, y, size, Black, bold: true, spacing: 0.13f, maxWidth: half);
+        Sharp(canvas, note, box.Right - 4 * scale, y, size, Black,
             align: SKTextAlign.Right, maxWidth: half);
     }
 
+    /// <summary>Passed events are dithered instead of grey, and bold: thin letters would fall apart.</summary>
     private static void DrawRow(SKCanvas canvas, SKRect box, float top, float scale, CalendarRow row, float titleOffset, bool strike)
     {
         bool passed = row.State == RowState.Passed;
         float x = box.Left + titleOffset, size = TitleSize * scale, y = Baseline(top, scale);
-        var title = Shortened(row.Title, size, false, box.Right - Margin * scale - x);
-        Text(canvas, row.Time, box.Left + Margin * scale, y, TimeSize * scale, passed ? LightGrey : DarkGrey, bold: true);
-        Text(canvas, title, x, y, size, passed ? LightGrey : Black);
+        var title = Shortened(row.Title, size, passed, box.Right - Margin * scale - x);
+        Sharp(canvas, row.Time, box.Left + Margin * scale, y, TimeSize * scale, Black, bold: true, dithered: passed);
+        Sharp(canvas, title, x, y, size, Black, bold: passed, dithered: passed);
         if (passed && strike)
-            HorizontalLine(canvas, x, x + Width(title, size, bold: false), top + 10 * scale, scale, LightGrey);
+            HorizontalLine(canvas, x, x + Width(title, size, bold: true), top + 10 * scale, scale, Black);
     }
 
     /// <summary>
-    /// White on a black rectangle. The rectangle and the time until the event have hard edges, so that the panel
-    /// can use its fast refresh when only that time has changed.
+    /// White on a black rectangle.
     /// </summary>
     private static void DrawNext(SKCanvas canvas, SKRect box, float top, float scale, CalendarRow row, float titleOffset, string? countdown)
     {
@@ -122,11 +130,11 @@ public static class CalendarDrawing
             float width = Width(countdown, CountdownSize * scale, bold: true);
             if (right - width - Gap * scale - x >= SmallestTitle * scale)
             {
-                Text(canvas, countdown, MathF.Round(right - width), y, CountdownSize * scale, SKColors.White, bold: true, sharp: true);
+                Sharp(canvas, countdown, MathF.Round(right - width), y, CountdownSize * scale, SKColors.White, bold: true);
                 right -= width + Gap * scale;
             }
         }
-        Text(canvas, row.Time, box.Left + Margin * scale, y, TimeSize * scale, SKColors.White, bold: true);
-        Text(canvas, Shortened(row.Title, TitleSize * scale, true, right - x), x, y, TitleSize * scale, SKColors.White, bold: true);
+        Sharp(canvas, row.Time, box.Left + Margin * scale, y, TimeSize * scale, SKColors.White, bold: true);
+        Sharp(canvas, Shortened(row.Title, TitleSize * scale, true, right - x), x, y, TitleSize * scale, SKColors.White, bold: true);
     }
 }

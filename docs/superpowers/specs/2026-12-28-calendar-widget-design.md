@@ -36,7 +36,7 @@ There are no shared settings. The link can also be the web page link of a public
 - **Running event:** normal text. It is passed once it ends.
 - **All-day events:** at the top, without a time, never "next".
 - **Today** is the day in the panel's time zone. An event from yesterday that is still running today is included *(my call)*.
-- Lines, passed events and text use only what the sample uses. The black rectangle and the countdown have hard edges in black and white, so a changed countdown alone can use the fast refresh.
+- Everything is pure black or white with hard edges, so any change can use the fast refresh in regions. Passed events are dithered and bold instead of grey, and the light lines are dotted.
 - **Next days** (added on 2026-12-28): where today leaves space, the events that start in the next 14 days, with "Tomorrow" or a date like "Mon 4 Jan" in front. They are never highlighted, and one that takes several days is listed once.
 
 ## Too little space

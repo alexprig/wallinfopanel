@@ -40,7 +40,7 @@ public class CalendarWidgetTests : IDisposable
     private static byte[] Drawn(WidgetDrawing drawing) => BoardRenderer.Render(new Board { Components = [Calendar()] },
         new Dictionary<string, Parameter>(), new Dictionary<string, byte[]>(), new Dictionary<int, WidgetDrawing> { [0] = drawing });
 
-    private static byte[] Message(string message) => Drawn((canvas, box) => WidgetCanvas.Message(canvas, box, message));
+    private static byte[] Message(string message) => Drawn((canvas, box) => WidgetCanvas.Message(canvas, box, message, sharp: true));
 
     private byte[] Shown(IReadOnlyList<CalendarEntry>? events = null, int missing = 0)
     {
@@ -139,6 +139,20 @@ public class CalendarWidgetTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         Assert.Equal("fast", res.Headers.GetValues("X-Refresh").Single());
+    }
+
+    [Fact]
+    public async Task APassedEvent_UsesTheFastRefresh()
+    {
+        await PreviewAsync(Calendar());
+        _app.Time.Now += TimeSpan.FromMinutes(180); // 15:00, the dentist takes until 15:18
+        var etag = (await PollAsync(null, Calendar())).Headers.ETag!.Tag;
+        _app.Time.Now += TimeSpan.FromMinutes(20);
+
+        var res = await PollAsync(etag);
+
+        Assert.Equal("fast", res.Headers.GetValues("X-Refresh").Single());
+        Assert.True(res.Headers.Contains("X-Regions"));
     }
 
     [Fact]

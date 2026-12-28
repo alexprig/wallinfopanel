@@ -169,6 +169,15 @@ public class CalendarViewTests
     }
 
     [Fact]
+    public void Everything_IsBlackOrWhite()
+    {
+        CalendarEntry[] events = [.. Sample, Days("Paper", 22, 23), Hour("Late", 20), Event("Gym", At(24, 8), At(24, 9))];
+        foreach (var view in new[] { View(At(21, 9, 45), Default, events), View(At(21, 9), Default), View(At(21, 9), Default, events[^1]) })
+            foreach (int h in (int[])[100, 248]) // with "+2 more", and with the next days
+                Assert.All(Draw(view, h: h).Distinct(), level => Assert.True(level is Gray2.Black or Gray2.White));
+    }
+
+    [Fact]
     public void NextEvent_IsWhiteOnARoundedBlackRectangle()
     {
         var levels = Draw(View(At(21, 9), Default, Hour("X", 10)));

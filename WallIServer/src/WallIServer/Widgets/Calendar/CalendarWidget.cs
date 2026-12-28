@@ -54,5 +54,5 @@ public sealed class CalendarWidget(CalendarCache cache, TimeSpan? maxWait = null
     }
 
     private static PreparedWidget Message(string message) =>
-        new((canvas, box) => WidgetCanvas.Message(canvas, box, message));
+        new((canvas, box) => WidgetCanvas.Message(canvas, box, message, sharp: true));
 }
