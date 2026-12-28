@@ -61,18 +61,19 @@ public sealed record CalendarView(int EventCount, IReadOnlyList<CalendarRow> Row
     /// <summary>The part of an event that is today, or null when there is none.</summary>
     private static Item? Today(CalendarEntry e, DateTime today, DateTimeOffset dayStart, DateTimeOffset dayEnd, TimeZoneInfo timeZone)
     {
-        var title = WidgetCanvas.Printable(e.Title) is { Length: > 0 } text ? text : NoTitle;
         if (e.Clock == CalendarClock.AllDay)
-            return e.Start <= today && today < e.End ? new Item(title, dayStart, dayEnd, AllDay: true) : null;
+            return e.Start <= today && today < e.End ? new Item(TitleOf(e), dayStart, dayEnd, AllDay: true) : null;
 
         var (start, end) = e.Clock == CalendarClock.Utc
             ? (new DateTimeOffset(e.Start, TimeSpan.Zero), new DateTimeOffset(e.End, TimeSpan.Zero))
             : (IntervalCalculator.LocalToUtc(e.Start, timeZone), IntervalCalculator.LocalToUtc(e.End, timeZone));
         // An event without a length counts on the day it starts; one that ends at midnight is over.
         if (start >= dayEnd || (end <= dayStart && start < dayStart)) return null;
-        return new Item(title, start < dayStart ? dayStart : start, end > dayEnd ? dayEnd : end,
+        return new Item(TitleOf(e), start < dayStart ? dayStart : start, end > dayEnd ? dayEnd : end,
             AllDay: start <= dayStart && end >= dayEnd);
     }
+
+    private static string TitleOf(CalendarEntry e) => WidgetCanvas.Printable(e.Title) is { Length: > 0 } text ? text : NoTitle;
 
     private static string TimeOfDay(DateTimeOffset time, TimeZoneInfo timeZone, bool twelveHours) =>
         TimeZoneInfo.ConvertTime(time, timeZone).ToString(twelveHours ? "h:mm tt" : "HH:mm", CultureInfo.InvariantCulture);

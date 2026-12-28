@@ -66,6 +66,22 @@ public class CalendarReaderTests
         Assert.DoesNotContain(events, e => e.Start.Day == 22);
     }
 
+    /// <summary>The repeat of 21 November, 10:00 in Berlin, named in other ways than its series does.</summary>
+    [Theory]
+    [InlineData("RECURRENCE-ID:20261121T090000Z")]
+    [InlineData("RECURRENCE-ID;TZID=Europe/London:20261121T090000")]
+    [InlineData("RECURRENCE-ID;TZID=W. Europe Standard Time:20261121T100000")]
+    [InlineData("RECURRENCE-ID;VALUE=DATE:20261121")]
+    public void ChangedRepeat_CanBeNamedInAnotherTimeZone(string id)
+    {
+        var series = Event("SUMMARY:Daily\nDTSTART;TZID=Europe/Berlin:20261001T100000\nDTEND;TZID=Europe/Berlin:20261001T110000\nRRULE:FREQ=DAILY", "a");
+        var moved = Read(series, Event($"SUMMARY:Moved\n{id}\nDTSTART:20261121T150000Z\nDTEND:20261121T160000Z", "a"));
+        Assert.Equal("Moved", Assert.Single(moved, e => e.Start.Day == 21).Title);
+        var cancelled = Read(series, Event($"SUMMARY:Daily\nSTATUS:CANCELLED\n{id}\nDTSTART:20261121T090000Z\nDTEND:20261121T100000Z", "a"));
+        Assert.DoesNotContain(cancelled, e => e.Start.Day == 21);
+        Assert.Contains(cancelled, e => e.Start.Day == 22);
+    }
+
     [Fact]
     public void EventRunningForWeeks_IsIncluded() => Assert.Equal([new("Trip", Utc(1, 10), Utc(30, 10), CalendarClock.Utc)],
         Read(Event("SUMMARY:Trip\nDTSTART:20261101T100000Z\nDTEND:20261130T100000Z")));
@@ -100,13 +116,49 @@ public class CalendarReaderTests
     [InlineData("DTSTART:20261121T100000Z\nDTEND:20261121T090000Z")]
     [InlineData("LOCATION:no start")]
     [InlineData("DTSTART:20260101T100000Z\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30")] // a day that never comes
+    [InlineData("DTSTART:20261301T100000Z")]
+    [InlineData("DTSTART:20261121T100000Z\nRRULE:FREQ=FOO")]
+    [InlineData("DTSTART:20261121T100000Z\nRRULE:FREQ=DAILY;INTERVAL=0")]
     public void DamagedEvent_DoesNotHideTheOthers(string lines) => AssertOnlyGood(Read(Event("SUMMARY:Bad\n" + lines), Good));
 
     [Theory(Timeout = 20_000)]
-    [InlineData("SECONDLY")]
-    [InlineData("MINUTELY")]
-    public async Task EndlessRepeats_DoNotHang(string frequency) => AssertOnlyGood(await Task.Run(() =>
-        Read(Event($"SUMMARY:Tick\nDTSTART:19700101T000000Z\nRRULE:FREQ={frequency}"), Good), TestContext.Current.CancellationToken));
+    [InlineData("DTSTART:19700101T000000Z\nRRULE:FREQ=SECONDLY")]
+    [InlineData("DTSTART:19700101T000000Z\nRRULE:FREQ=MINUTELY")]
+    [InlineData("DTSTART:19700101T000000Z\nRRULE:FREQ=DAILY\nRRULE:FREQ=SECONDLY")]
+    [InlineData("DTSTART:00010101T000000Z\nRRULE:FREQ=HOURLY")]
+    [InlineData("DTSTART:20200101T000000Z\nRRULE:FREQ=HOURLY;BYMONTH=2;BYMONTHDAY=30")]
+    [InlineData("DTSTART:19700101T000000Z\nRRULE:FREQ=HOURLY;BYMINUTE=0,1,2,3,4,5,6,7,8,9;BYSECOND=0,1,2,3,4,5,6,7,8,9")]
+    public async Task EndlessRepeats_DoNotHang(string lines) => AssertOnlyGood(await Task.Run(() =>
+        Read(Event("SUMMARY:Tick\n" + lines), Good), TestContext.Current.CancellationToken));
+
+    [Fact]
+    public void OldRepeats_AreStillShown()
+    {
+        Assert.Equal(6, Read(Event("SUMMARY:Daily\nDTSTART:19700101T100000Z\nRRULE:FREQ=DAILY")).Count);
+        Assert.Equal(6 * 24, Read(Event("SUMMARY:Hourly\nDTSTART:20200101T000000Z\nRRULE:FREQ=HOURLY")).Count);
+        Assert.Single(Read(Event("SUMMARY:Birthday\nDTSTART;VALUE=DATE:19001121\nRRULE:FREQ=YEARLY")));
+    }
+
+    [Fact]
+    public void HugeTitles_AreCut()
+    {
+        var title = Assert.Single(Read(Event("SUMMARY:" + new string('a', 199) + "🎂" + new string('b', 100_000) + "\nDTSTART:20261121T150000Z"))).Title;
+        Assert.Equal(new string('a', 199), title); // not half an emoji
+    }
+
+    [Fact]
+    public void DamageInWhatIsNotShown_DoesNotMatter() => Assert.Equal(["Good", "Ok"], Read(Good, Event("""
+        SUMMARY:Ok
+        DTSTART:20261121T170000Z
+        CREATED:00001231T000000Z
+        DESCRIPTION:first line
+        second line, not folded
+        BEGIN:VALARM
+        SUMMARY:Alarm
+        TRIGGER:nonsense
+        DURATION:PT99H
+        END:VALARM
+        """)).Select(e => e.Title));
 
     [Fact]
     public void LongTitles_AreUnfolded() => Assert.Equal("A long title, with a comma",

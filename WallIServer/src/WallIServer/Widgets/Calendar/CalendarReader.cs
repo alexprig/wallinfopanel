@@ -1,6 +1,8 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using Ical.Net;
 using Ical.Net.DataTypes;
+using Ical.Net.Evaluation;
 using ICalendar = Ical.Net.Calendar;
 using ICalendarEvent = Ical.Net.CalendarComponents.CalendarEvent;
 
@@ -12,43 +14,116 @@ internal static partial class CalendarReader
     // Data is shown for up to a day, and "today" can start or end up to 14 hours away from UTC.
     private const int DaysBefore = 2, DaysAfter = 4;
 
+    // Events can come from strangers, so what one of them can cost is limited.
+    private const int MaxTitleLength = 200, MaxEntriesPerEvent = 500, MaxEntries = 5000;
+    /// <summary>Repeats to count from the first one until today: hourly for some 50 years.</summary>
+    private const double MaxRepeats = 500_000;
+    private static readonly EvaluationOptions Limits = new() { MaxUnmatchedIncrementsLimit = 50_000 };
+
     /// <exception cref="CalendarException">It is not an iCal file.</exception>
     public static IReadOnlyList<CalendarEntry> Read(string ics, DateTimeOffset now)
     {
-        if (!ics.AsSpan().TrimStart().StartsWith("BEGIN:VCALENDAR", StringComparison.OrdinalIgnoreCase))
-            throw new CalendarException("The answer is not an iCal calendar.");
-        CalendarCollection calendars;
-        try { calendars = CalendarCollection.Load(WithKnownTimeZones(ics)); }
-        catch (Exception ex) { throw new CalendarException($"The calendar can't be read ({ex.GetType().Name})."); }
+        if (!ics.AsSpan().TrimStart().StartsWith("BEGIN:VCALENDAR", StringComparison.OrdinalIgnoreCase)
+            || !ics.AsSpan().TrimEnd().EndsWith("END:VCALENDAR", StringComparison.OrdinalIgnoreCase))
+            throw new CalendarException("The answer is not a complete iCal calendar.");
+        var events = Load(EventTexts(ics));
 
         var from = now.UtcDateTime.Date.AddDays(-DaysBefore);
         var to = now.UtcDateTime.Date.AddDays(DaysAfter);
         var result = new List<CalendarEntry>();
         // Each event with its changed repeats on its own, so that a damaged one doesn't take the others with it.
-        foreach (var group in calendars.SelectMany(c => c.Events).GroupBy(e => e.Uid))
+        foreach (var group in events.GroupBy(e => e.Uid))
         {
-            if (group.Any(RepeatsTooOften)) continue;
-            try { result.AddRange(Entries(group, from, to)); }
+            if (result.Count >= MaxEntries) break;
+            if (group.Any(e => RepeatsTooOften(e, to))) continue;
+            try { result.AddRange(Entries([.. group], from, to)); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { } // the library throws many kinds
         }
         return result;
     }
 
-    private static List<CalendarEntry> Entries(IEnumerable<ICalendarEvent> events, DateTime from, DateTime to)
+    /// <summary>
+    /// The events, each as text with only the lines that matter here. Damage elsewhere, such as in a description
+    /// or an alarm, then does no harm.
+    /// </summary>
+    private static List<string> EventTexts(string ics)
     {
+        var result = new List<string>();
+        var known = new Dictionary<string, bool>();
+        StringBuilder? text = null;  // of the event that is being read
+        int inner = 0;               // depth inside it, e.g. in an alarm
+        foreach (var raw in FoldedLine().Replace(ics, "").Split('\n'))
+        {
+            var line = raw.TrimEnd('\r', ' ');
+            int end = line.AsSpan().IndexOfAny(':', ';');
+            if (end < 0) continue;
+            var name = line[..end].ToUpperInvariant();
+            if (text is null)
+            {
+                if (line.Equals("BEGIN:VEVENT", StringComparison.OrdinalIgnoreCase)) (text, inner) = (new(), 0);
+            }
+            else if (name == "BEGIN") inner++;
+            else if (name == "END" && inner > 0) inner--;
+            else if (name == "END")
+            {
+                result.Add($"BEGIN:VEVENT\r\n{text}END:VEVENT\r\n");
+                text = null;
+            }
+            else if (inner == 0 && name is "UID" or "SUMMARY" or "STATUS" or "DTSTART" or "DTEND" or "DURATION"
+                or "RRULE" or "RDATE" or "EXDATE" or "RECURRENCE-ID" or "SEQUENCE")
+                text.Append(name == "SUMMARY" ? line : WithKnownTimeZone(line, known)).Append("\r\n");
+        }
+        return result;
+    }
+
+    /// <summary>All at once, which is fast; only when that fails one by one, without the damaged ones.</summary>
+    private static List<ICalendarEvent> Load(List<string> events)
+    {
+        static IEnumerable<ICalendarEvent> Parse(string events) =>
+            CalendarCollection.Load($"BEGIN:VCALENDAR\r\nVERSION:2.0\r\n{events}END:VCALENDAR\r\n").SelectMany(c => c.Events);
+
+        try { return [.. Parse(string.Concat(events))]; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { } // the library throws many kinds
+        var result = new List<ICalendarEvent>();
+        foreach (var text in events)
+        {
+            try { result.AddRange(Parse(text)); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        }
+        return result;
+    }
+
+    private static List<CalendarEntry> Entries(IReadOnlyCollection<ICalendarEvent> events, DateTime from, DateTime to)
+    {
+        var series = events.FirstOrDefault(e => e.RecurrenceIdentifier is null);
+        foreach (var changed in events)
+            if (changed.RecurrenceIdentifier is { } id && series?.DtStart is { } first)
+                changed.RecurrenceIdentifier = new RecurrenceIdentifier(NamedLike(first, id.StartTime), id.Range);
+
         var calendar = new ICalendar();
         calendar.Events.AddRange(events);
         var result = new List<CalendarEntry>();
         // In order of their start, and including those that are still running at the first day.
-        foreach (var occurrence in calendar.GetOccurrences<ICalendarEvent>(new CalDateTime(from, "UTC"), null))
+        foreach (var occurrence in calendar.GetOccurrences<ICalendarEvent>(new CalDateTime(from, "UTC"), Limits))
         {
             var start = occurrence.Period.StartTime;
-            if (start.Value >= to) break;
+            if (start.Value >= to || result.Count >= MaxEntriesPerEvent) break;
             var source = (ICalendarEvent)occurrence.Source;
             if (string.Equals(source.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase)) continue;
-            result.Add(Entry(source.Summary ?? "", start, occurrence.Period.EffectiveEndTime ?? start));
+            result.Add(Entry(Title(source), start, occurrence.Period.EffectiveEndTime ?? start));
         }
         return result;
+    }
+
+    /// <summary>
+    /// The start of a repeat, in the time zone of its series: the library finds the repeat that it replaces
+    /// only then.
+    /// </summary>
+    private static CalDateTime NamedLike(CalDateTime first, CalDateTime repeat)
+    {
+        if (!first.HasTime) return new CalDateTime(DateOnly.FromDateTime(repeat.Value));
+        if (!repeat.HasTime) return new CalDateTime(repeat.Value.Date + first.Value.TimeOfDay, first.TzId, true);
+        return first.IsFloating || repeat.IsFloating ? repeat : repeat.ToTimeZone(first.TzId!);
     }
 
     private static CalendarEntry Entry(string title, CalDateTime start, CalDateTime end)
@@ -66,9 +141,24 @@ internal static partial class CalendarReader
 
     private static DateTime Unspecified(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Unspecified);
 
-    /// <summary>Counting the seconds or minutes since the first repeat could take forever.</summary>
-    private static bool RepeatsTooOften(ICalendarEvent e) =>
-        e.RecurrenceRule?.Frequency is FrequencyType.Secondly or FrequencyType.Minutely;
+    private static string Title(ICalendarEvent e)
+    {
+        var title = e.Summary ?? "";
+        if (title.Length <= MaxTitleLength) return title;
+        return title[..(char.IsHighSurrogate(title[MaxTitleLength - 1]) ? MaxTitleLength - 1 : MaxTitleLength)];
+    }
+
+    /// <summary>The library counts from the first repeat on, which could take forever.</summary>
+#pragma warning disable CS0618 // obsolete, but the library still reads and follows several rules
+    private static bool RepeatsTooOften(ICalendarEvent e, DateTime to) => e.RecurrenceRules.Any(rule =>
+#pragma warning restore CS0618
+    {
+        if (rule.Frequency is FrequencyType.Secondly or FrequencyType.Minutely) return true;
+        double days = e.DtStart is { } start ? Math.Max(1, (to - start.Value).TotalDays) : 1;
+        double perDay = (rule.Frequency == FrequencyType.Hourly ? 24.0 : Math.Max(1, rule.ByHour.Count))
+            * Math.Max(1, rule.ByMinute.Count) * Math.Max(1, rule.BySecond.Count);
+        return days * perDay > MaxRepeats;
+    });
 
     [GeneratedRegex(@"\r?\n[ \t]")]
     private static partial Regex FoldedLine();
@@ -80,16 +170,12 @@ internal static partial class CalendarReader
     /// Some programs name their own time zones ("Customized Time Zone"), which the library refuses. Such times
     /// become local ones.
     /// </summary>
-    private static string WithKnownTimeZones(string ics)
+    private static string WithKnownTimeZone(string line, Dictionary<string, bool> known) => TimeZoneId().Replace(line, match =>
     {
-        var known = new Dictionary<string, bool>();
-        return TimeZoneId().Replace(FoldedLine().Replace(ics, ""), match =>
-        {
-            var id = match.Groups["id"].Value;
-            if (!known.TryGetValue(id, out var isKnown)) known[id] = isKnown = IsKnown(id);
-            return isKnown ? match.Value : "";
-        });
-    }
+        var id = match.Groups["id"].Value;
+        if (!known.TryGetValue(id, out var isKnown)) known[id] = isKnown = IsKnown(id);
+        return isKnown ? match.Value : "";
+    });
 
     private static bool IsKnown(string timeZone)
     {

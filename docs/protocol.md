@@ -239,4 +239,4 @@ The server fetches the weather in the background for the places on the boards; a
 | own | `showPassed` | true / false. Passed events, where there is space left | true |
 | own | `strikePassed` | true / false | true |
 
-The server fetches the calendars on the boards every 15 minutes in the background; a panel request never waits for it. The box says "Choose a calendar" without a link and "No data" without a copy from the last 24 h. Times in a time zone the server doesn't know are read as local. Events repeating every second or minute are left out, and so are characters the font lacks, such as emoji.
+The server fetches the calendars on the boards every 15 minutes in the background; a panel request never waits for it. The box says "Choose a calendar" without a link and "No data" without a copy from the last 24 h. Times in a time zone the server doesn't know are read as local. Damaged events and those repeating extremely often (such as every second or minute) are left out, and so are characters the font lacks, such as emoji.
