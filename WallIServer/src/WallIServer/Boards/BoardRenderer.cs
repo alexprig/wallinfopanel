@@ -10,8 +10,6 @@ namespace WallIServer.Boards;
 /// </summary>
 public static class BoardRenderer
 {
-    private static readonly SKTypeface Regular = LoadFont("NotoSans-Regular.ttf");
-    private static readonly SKTypeface Bold = LoadFont("NotoSans-Bold.ttf");
     private static readonly SKSamplingOptions Sampling = new(SKFilterMode.Linear, SKMipmapMode.Linear);
 
     /// <param name="pictures">Encoded pictures by id. A missing or broken one is drawn as an empty frame.</param>
@@ -92,7 +90,7 @@ public static class BoardRenderer
     private static void DrawText(SKCanvas canvas, TextComponent c, string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
-        using var font = new SKFont(c.Bold ? Bold : Regular, c.Size)
+        using var font = new SKFont(c.Bold ? BoardFonts.Bold : BoardFonts.Regular, c.Size)
         {
             Edging = c.Smooth ? SKFontEdging.Antialias : SKFontEdging.Alias,
             Subpixel = c.Smooth, // letters at their exact place; sharp ones need whole pixels
@@ -211,11 +209,4 @@ public static class BoardRenderer
     }
 
     private static SKRect Box(BoardComponent c) => new(c.X, c.Y, c.X + c.W, c.Y + c.H);
-
-    private static SKTypeface LoadFont(string name)
-    {
-        using var stream = typeof(BoardRenderer).Assembly.GetManifestResourceStream(name)
-            ?? throw new InvalidOperationException($"Font {name} is not embedded.");
-        return SKTypeface.FromStream(stream) ?? throw new InvalidOperationException($"Font {name} can't be read.");
-    }
 }
