@@ -131,6 +131,13 @@ public class CalendarReaderTests
     public async Task EndlessRepeats_DoNotHang(string lines) => AssertOnlyGood(await Task.Run(() =>
         Read(Event("SUMMARY:Tick\n" + lines), Good), TestContext.Current.CancellationToken));
 
+    [Fact(Timeout = 20_000)]
+    public async Task ManyRulesThatNeverMatch_DoNotHang()
+    {
+        var rules = string.Concat(Enumerable.Repeat("\nRRULE:FREQ=HOURLY;BYMONTH=2;BYMONTHDAY=30", 2000));
+        AssertOnlyGood(await Task.Run(() => Read(Event("SUMMARY:Never\nDTSTART:20261121T000000Z" + rules), Good), TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public void TooMuchWork_IsRefused_SoTheLastCopyStays() => Assert.Throws<CalendarException>(() => CalendarReader.Read(
         "BEGIN:VCALENDAR\r\n" + Good.ReplaceLineEndings("\r\n") + "END:VCALENDAR", Now, maxTime: TimeSpan.Zero));

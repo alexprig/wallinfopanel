@@ -19,8 +19,10 @@ internal static partial class CalendarReader
     private const int MaxTitleLength = 200, MaxEntriesPerEvent = 500, MaxEntries = 5000;
     /// <summary>Repeats to count from the first one until today: hourly for some 50 years.</summary>
     private const double MaxRepeats = 500_000;
+    /// <summary>Steps without a match after which the library gives up on a rule.</summary>
+    private const int MaxSearch = 50_000;
     private static readonly TimeSpan MaxTime = TimeSpan.FromSeconds(20);
-    private static readonly EvaluationOptions Limits = new() { MaxUnmatchedIncrementsLimit = 50_000 };
+    private static readonly EvaluationOptions Limits = new() { MaxUnmatchedIncrementsLimit = MaxSearch };
 
     /// <exception cref="CalendarException">It is not an iCal file, or working out its repeats takes too long.</exception>
     public static IReadOnlyList<CalendarEntry> Read(string ics, DateTimeOffset now, TimeSpan? maxTime = null)
@@ -161,7 +163,7 @@ internal static partial class CalendarReader
         double days = e.DtStart is { } start ? Math.Max(1, (to - start.Value).TotalDays) : 1;
         double perDay = (rule.Frequency == FrequencyType.Hourly ? 24.0 : Math.Max(1, rule.ByHour.Count))
             * Math.Max(1, rule.ByMinute.Count) * Math.Max(1, rule.BySecond.Count);
-        return days * perDay;
+        return days * perDay + MaxSearch; // the search comes on top, for each rule
     });
 
     [GeneratedRegex(@"\r?\n[ \t]")]
