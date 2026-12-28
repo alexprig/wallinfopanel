@@ -19,6 +19,7 @@
   let errors = {};                     // component index → { field: message }
   let parameters = [];
   let pictures = {};                   // id → info
+  let widgets = {};                    // type → widget, with the values of its shared settings
   const thumbnails = new Map();        // picture id → blob URL
   let savedState = '[]';
   let history = new B.History(savedState);
@@ -145,7 +146,7 @@
       });
       item.classList.toggle('selected', i === selected);
       item.classList.toggle('invalid', !!errors[i]);
-      item.setAttribute('aria-label', B.describe(c, pictures));
+      item.setAttribute('aria-label', B.describe(c, pictures, widgets));
       const hasHandles = item.childElementCount > 0;
       if (i === selected && !hasHandles) item.append(...HANDLES.map(newHandle));
       else if (i !== selected && hasHandles) item.replaceChildren();
@@ -231,7 +232,7 @@
       return b;
     };
     const rows = components.map((c, i) => {
-      const name = B.describe(c, pictures);
+      const name = B.describe(c, pictures, widgets);
       const pick = el('button', { type: 'button', className: `pick${errors[i] ? ' invalid' : ''}`, textContent: name, onclick: () => select(i, { focus: true }) });
       pick.setAttribute('aria-pressed', String(i === selected));
       const shift = (by) => () => {
@@ -272,7 +273,12 @@
       const slot = props.querySelector(`.err[data-for="${field}"]`);
       if (slot) slot.textContent = message;
     }
+    WalliWidgets.showErrors(props.querySelectorAll('[data-setting]'), settingErrors());
   }
+
+  /** Messages for the selected widget's own settings: { place: '…' }. */
+  const settingErrors = () => Object.fromEntries(Object.entries(errors[selected] ?? {})
+    .filter(([key]) => key.startsWith('settings.')).map(([key, message]) => [key.slice('settings.'.length), message]));
 
   /** Wires an input to a component field. `parse` returns undefined for a value to ignore. */
   function bind(input, c, field, parse) {
@@ -309,6 +315,9 @@
     return fieldRow(label, bind(box, c, field, parse), hint);
   }
 
+  const background = (c) =>
+    choice(c, 'Background', 'background', [['', 'None'], ...LEVELS], (i) => (i.value === '' ? null : Number(i.value)));
+
   function buildProps(c) {
     const index = selected;
     const place = el('div', { className: 'grid2' },
@@ -316,9 +325,10 @@
       number(c, 'Width', 'w', B.MIN_SIDE, B.MAX_SIDE), number(c, 'Height', 'h', B.MIN_SIDE, B.MAX_SIDE));
     const button = (textContent, onclick, extra = '') => el('button', { type: 'button', className: `btn btn-small ${extra}`, textContent, onclick });
     const actions = el('div', { className: 'actions' },
-      button('Duplicate', () => add({ ...c, ...B.moveBox(c, 16, 16, false) })),
+      button('Duplicate', () => add(B.duplicate(c))),
       button('Delete', () => remove(components.indexOf(c)), 'btn-danger'));
-    return c.type === 'image' ? [...pictureProps(c, button), place, actions] : [...textProps(c), place, actions];
+    const own = c.type === 'image' ? pictureProps(c, button) : c.type === 'widget' ? widgetProps(c) : textProps(c);
+    return [...own, place, actions];
   }
 
   function textProps(c) {
@@ -340,7 +350,7 @@
         number(c, 'Size', 'size', 8, B.PANEL_H),
         choice(c, 'Align', 'align', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']]),
         choice(c, 'Colour', 'level', LEVELS, (i) => Number(i.value)),
-        choice(c, 'Background', 'background', [['', 'None'], ...LEVELS], (i) => (i.value === '' ? null : Number(i.value)))),
+        background(c)),
       check(c, 'Bold', 'bold'),
       check(c, 'Smooth edges', 'smooth'),
       el('p', { className: 'hint', textContent: 'Smooth edges look better but use grey, so the panel flashes when the text changes. Without them, black and white text on a black or white background changes without flashing.' }),
@@ -360,6 +370,22 @@
         button('Fill the panel', set({ x: 0, y: 0, w: B.PANEL_W, h: B.PANEL_H, rotation: 0, fit: 'cover' })),
         info ? button('Real size', () => { Object.assign(c, { w: Math.max(B.MIN_SIDE, info.width), h: Math.max(B.MIN_SIDE, info.height) }); changed(); }) : ''),
       check(c, 'Dither (better for photos)', 'dither'),
+    ];
+  }
+
+  function widgetProps(c) {
+    const widget = widgets[c.widget];
+    if (!widget) return [el('h2', { textContent: 'Unknown widget' }), el('p', { className: 'hint', textContent: 'The server no longer has this widget. Delete it to save the board.' })];
+    const sharedPlace = widget.sharedSettings.find((s) => s.kind === 'place');
+    const defaultPlace = sharedPlace && widget.shared[sharedPlace.name];
+    return [
+      el('h2', { textContent: widget.name }),
+      ...WalliWidgets.settingInputs(widget.ownSettings, c.settings, {
+        errors: settingErrors(),
+        emptyPlace: defaultPlace ? `Default (${defaultPlace.name})` : 'Default (no place chosen)',
+        onChange: (name, value) => { c.settings[name] = value; changed(); },
+      }),
+      background(c),
     ];
   }
 
@@ -384,6 +410,11 @@
       paletteEntry((at) => B.newBox(at), 'Add a filled box', 'Box'));
     $('#parameters').replaceChildren(...parameters.map((p) =>
       paletteEntry((at) => B.newParameter(p, at), `Add {${p.name}}`, p.name, el('small', { textContent: p.value }))));
+    $('#widgets').replaceChildren(...Object.values(widgets).map((w) => {
+      const settings = el('button', { type: 'button', className: 'btn btn-small', textContent: '⚙\uFE0E', title: `Settings of all ${w.name} widgets`, onclick: () => openWidgetDialog(w) });
+      settings.setAttribute('aria-label', settings.title);
+      return el('div', { className: 'widget-item' }, paletteEntry((at) => B.newWidget(w, at), `Add ${w.name}`, w.name), settings);
+    }));
     $('#pictures').replaceChildren(...Object.values(pictures).map((p) => {
       const remove = el('button', { type: 'button', className: 'remove', textContent: '✕', title: `Delete ${p.name} from the library`, onclick: guard(() => deletePicture(p)) });
       remove.setAttribute('aria-label', remove.title);
@@ -456,6 +487,50 @@
     else await upload(e.dataTransfer.files[0], at);
   }));
 
+  // ------------------------------------------------------------------ shared settings of a widget
+
+  const widgetDialog = $('#widget-dialog');
+  let edited = null;                   // { widget, values } while the dialog is open
+
+  function openWidgetDialog(widget) {
+    edited = { widget, values: { ...widget.shared } };
+    $('#widget-title').textContent = `${widget.name} settings`;
+    $('#widget-note').textContent = `Used by every ${widget.name} widget on all panels.`;
+    $('#widget-credit').hidden = !widget.credit;
+    Object.assign($('#widget-credit a'), { textContent: widget.credit ?? '', href: widget.creditUrl ?? '' });
+    $('#widget-error').textContent = '';
+    $('#widget-settings').replaceChildren(...WalliWidgets.settingInputs(widget.sharedSettings, edited.values, {
+      onChange: (name, value) => { edited.values[name] = value; },
+    }));
+    widgetDialog.showModal();
+  }
+
+  async function saveWidgetSettings() {
+    const { widget, values } = edited;
+    const fields = [...$('#widget-settings').children];
+    $('#widget-save').disabled = true;
+    try {
+      const res = await sendJson('PUT', `/api/widgets/${encodeURIComponent(widget.type)}/settings`, values);
+      const problems = res.ok ? {} : await errorsFrom(res);
+      WalliWidgets.showErrors(fields, problems);
+      $('#widget-error').textContent = Object.entries(problems)
+        .filter(([key]) => !widget.sharedSettings.some((s) => s.name === key)).flatMap(([, messages]) => messages).join(' ');
+      if (!res.ok) return;
+      widget.shared = await res.json();
+      widgetDialog.close();
+      propsFor = undefined;            // the form names the default place
+      render();
+      schedulePreview();
+    } catch (e) {                      // the page's status line is behind the dialog
+      $('#widget-error').textContent = `That didn't work: ${e.message}`;
+    } finally {
+      $('#widget-save').disabled = false;
+    }
+  }
+
+  $('#widget-cancel').addEventListener('click', () => widgetDialog.close());
+  $('#widget-form').addEventListener('submit', (e) => { e.preventDefault(); saveWidgetSettings(); }); // stay open until the server accepted it
+
   // ------------------------------------------------------------------ save, undo, leave
 
   let saving = false;
@@ -486,6 +561,7 @@
   document.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || $('#editor').hidden) return;
     const key = e.key.toLowerCase();
+    if (widgetDialog.open) { if (key === 's') e.preventDefault(); return; } // no "Save page" of the browser
     if (key === 's') { e.preventDefault(); document.activeElement?.blur?.(); save(); return; }
     if (e.target.matches('textarea, input:not([type=checkbox])')) return; // the field's own undo
     if (key === 'z') { e.preventDefault(); restore(e.shiftKey ? history.redo() : history.undo()); }
@@ -511,9 +587,13 @@
   }
 
   async function start() {
-    await unlock((isLocked) => { locked = isLocked; showEditor(); });
-    const [device, board, values] = await Promise.all([api(deviceUrl), api(`${deviceUrl}/board`), api(`/api/parameters?device=${encodeURIComponent(deviceId)}`)]);
-    for (const res of [device, board, values]) {
+    await unlock((isLocked) => {
+      locked = isLocked;
+      if (isLocked) widgetDialog.close(); // it would cover the key form
+      showEditor();
+    });
+    const [device, board, values, widgetList] = await Promise.all([api(deviceUrl), api(`${deviceUrl}/board`), api(`/api/parameters?device=${encodeURIComponent(deviceId)}`), api('/api/widgets')]);
+    for (const res of [device, board, values, widgetList]) {
       if (res.ok) continue;
       setStatus('error', `The board can't be opened: ${await problemText(res)}`);
       return;
@@ -523,6 +603,7 @@
     document.title = `${name} · Board · WallInfoPanel Admin`;
     components = (await board.json()).components;
     parameters = await values.json();
+    widgets = Object.fromEntries((await widgetList.json()).map((w) => [w.type, w]));
     savedState = state();
     history = new B.History(savedState);
     loaded = true;

@@ -1,6 +1,8 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using WallIServer.Imaging;
+using WallIServer.Widgets;
 
 namespace WallIServer.Boards;
 
@@ -21,6 +23,7 @@ public sealed record Board
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(TextComponent), "text")]
 [JsonDerivedType(typeof(ImageComponent), "image")]
+[JsonDerivedType(typeof(WidgetComponent), "widget")]
 public abstract record BoardComponent
 {
     public int X { get; init; }
@@ -62,6 +65,18 @@ public sealed record ImageComponent : BoardComponent
     [JsonConverter(typeof(CamelCaseEnumConverter<FitMode>))]
     public FitMode Fit { get; init; } = FitMode.Contain;
     public bool Dither { get; init; } = true;
+}
+
+/// <summary>A ready-made block that draws itself, such as the weather.</summary>
+public sealed record WidgetComponent : BoardComponent
+{
+    /// <summary>The type of the widget.</summary>
+    public string Widget { get; init; } = "";
+    /// <summary>Box level, or null for none.</summary>
+    public int? Background { get; init; } = Gray2.White;
+    /// <summary>The settings of this copy; those left out have their defaults.</summary>
+    [JsonConverter(typeof(SettingsJsonConverter))]
+    public JsonObject Settings { get; init; } = [];
 }
 
 /// <summary>Enums as camelCase names; numbers are refused.</summary>

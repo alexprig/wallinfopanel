@@ -84,7 +84,7 @@ public static class PanelEndpoint
         RenderedBoard drawn;
         try
         {
-            drawn = await boards.RenderAsync(device, await store.LoadBoardAsync(deviceId, ct), ct);
+            drawn = await boards.RenderAsync(device, await store.LoadBoardAsync(deviceId, ct), mayWait: false, ct);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -5,11 +6,14 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SkiaSharp;
 using WallIServer.Boards;
 using WallIServer.Imaging;
 using WallIServer.Storage;
+using WallIServer.Widgets;
+using WallIServer.Widgets.Weather;
 
 namespace WallIServer.Tests;
 
@@ -20,6 +24,42 @@ public sealed class FakeTime(DateTimeOffset now) : TimeProvider
     public override DateTimeOffset GetUtcNow() => Now;
 }
 
+/// <summary>Weather without the internet: answers, fails or waits as the test says.</summary>
+public sealed class FakeWeatherSource(TimeProvider time) : IWeatherSource
+{
+    private readonly ConcurrentQueue<Place> _fetched = new();
+
+    /// <summary>What a fetch returns, stamped with the time of the call.</summary>
+    public WeatherData Answer { get; set; } = new(default, "Europe/Berlin",
+        new(7.6, 3.8, 80, 3, false, 1009.4, 4.7, 270),
+        [new(DateTimeOffset.UnixEpoch, 7.7, 18), new(DateTimeOffset.UnixEpoch.AddHours(1), 7.5, null)],
+        [new(DateTimeOffset.UnixEpoch, 80, 9.3, 4.3, null)]);
+    public IReadOnlyList<PlaceResult> Results { get; set; } = [];
+    /// <summary>When set, every call fails with it.</summary>
+    public WeatherException? Failure { get; set; }
+    /// <summary>A fetch doesn't answer before this task of its place is done.</summary>
+    public Func<Place, Task> Delay { get; set; } = _ => Task.CompletedTask;
+
+    /// <summary>The places of all fetches, in the order of the calls.</summary>
+    public IReadOnlyList<Place> Fetched => [.. _fetched];
+    public int Calls => _fetched.Count;
+    public string? LastQuery { get; private set; }
+
+    public async Task<WeatherData> FetchAsync(Place place, CancellationToken ct)
+    {
+        var (answer, failure, at) = (Answer, Failure, time.GetUtcNow());
+        _fetched.Enqueue(place);
+        await Delay(place).WaitAsync(ct);
+        return failure is null ? answer with { FetchedAt = at } : throw failure;
+    }
+
+    public Task<IReadOnlyList<PlaceResult>> SearchAsync(string query, CancellationToken ct)
+    {
+        LastQuery = query;
+        return Failure is null ? Task.FromResult(Results) : Task.FromException<IReadOnlyList<PlaceResult>>(Failure);
+    }
+}
+
 /// <summary>The app on a TestServer with its own temp data directory and a fake clock.</summary>
 public sealed class TestApp : WebApplicationFactory<Program>
 {
@@ -27,6 +67,12 @@ public sealed class TestApp : WebApplicationFactory<Program>
 
     public string DataDir { get; } = Path.Combine(Path.GetTempPath(), "walliserver-tests", Guid.NewGuid().ToString("N"));
     public FakeTime Time { get; } = new(new DateTimeOffset(2026, 11, 21, 12, 0, 0, TimeSpan.Zero));
+    public FakeWeatherSource Weather { get; }
+
+    public TestApp() => Weather = new FakeWeatherSource(Time);
+
+    /// <summary>Extra services of one test, e.g. a fake widget. Set it before the app is first used.</summary>
+    public Action<IServiceCollection>? ConfigureServices { get; init; }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -40,6 +86,10 @@ public sealed class TestApp : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Time);
+            services.AddSingleton<IWeatherSource>(Weather);
+            // Tests run the refresher themselves.
+            services.Remove(services.Single(s => s.ServiceType == typeof(IHostedService) && s.ImplementationType == typeof(WeatherRefresher)));
+            ConfigureServices?.Invoke(services);
         });
     }
 

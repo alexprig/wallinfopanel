@@ -87,6 +87,19 @@
     };
   }
 
+  /** A copy of a widget, completely on the panel if it fits. All its settings have their defaults. */
+  function newWidget(widget, at) {
+    const box = place(widget.defaultWidth, widget.defaultHeight, at);
+    return {
+      type: 'widget', ...box,
+      x: clamp(box.x, 0, Math.max(0, PANEL_W - box.w)), y: clamp(box.y, 0, Math.max(0, PANEL_H - box.h)),
+      widget: widget.type, background: 3, settings: {},
+    };
+  }
+
+  /** Independent copy, a little lower and further right. */
+  const duplicate = (component) => ({ ...structuredClone(component), ...moveBox(component, 16, 16, false) });
+
   /** Copy of the list with one item moved by a place; the same order when it's already at the end. */
   function reorder(list, index, by) {
     const result = [...list], to = index + by;
@@ -95,20 +108,26 @@
     return result;
   }
 
-  /** Server errors ("components[2].w": […]) → { general: […], byIndex: { 2: { w: '…' } } }. */
+  /** Server errors ("components[2].w": […]) → { general: […], byIndex: { 2: { w: '…' } } }. Widget settings: "settings.place". */
   function splitErrors(errors) {
     const result = { general: [], byIndex: {} };
     for (const [key, messages] of Object.entries(errors)) {
       const text = [].concat(messages).join(' ');
-      const m = /^components\[(\d+)\]\.(\w+)$/.exec(key);
+      const m = /^components\[(\d+)\]\.(\w+(?:\.\w+)*)$/.exec(key);
       if (m) (result.byIndex[m[1]] ??= {})[m[2]] = text;
       else result.general.push(text);
     }
     return result;
   }
 
-  /** Short name for the list of components. */
-  function describe(component, picturesById) {
+  /** Short name for the list of components. A widget is named with its own place, if it has one. */
+  function describe(component, picturesById, widgetsByType) {
+    if (component.type === 'widget') {
+      const widget = widgetsByType[component.widget];
+      if (!widget) return 'Unknown widget';
+      const setting = widget.ownSettings.find((s) => s.kind === 'place' && component.settings[s.name]);
+      return setting ? `${widget.name} · ${component.settings[setting.name].name}` : widget.name;
+    }
     if (component.type === 'image') return picturesById[component.pictureId]?.name ?? 'Missing picture';
     return component.text.replace(/\s+/g, ' ').trim() || 'Box';
   }
@@ -130,6 +149,6 @@
 
   return {
     PANEL_W, PANEL_H, GRID, MIN_SIDE, MAX_SIDE, MAX_COMPONENTS,
-    moveBox, resizeBox, newText, newParameter, newBox, newPicture, reorder, splitErrors, describe, History,
+    moveBox, resizeBox, newText, newParameter, newBox, newPicture, newWidget, duplicate, reorder, splitErrors, describe, History,
   };
 });

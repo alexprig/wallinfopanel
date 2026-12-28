@@ -24,6 +24,9 @@
 .picture-item:hover .remove, .picture-item .remove:focus-visible { opacity: 1; }
 @media (hover: none) { .picture-item .remove { opacity: 1; } }
 
+.widget-item { display: flex; gap: 4px; }
+.widget-item .btn { padding: 0 8px; font-size: 18px; line-height: 1; }
+
 /* Board. The space around it keeps the handles of boxes at the edge reachable. */
 .workspace { padding: 28px; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border); background: repeating-conic-gradient(var(--bg) 0 25%, var(--card) 0 50%) 0 0 / 16px 16px; }
 .stage { position: relative; aspect-ratio: 792 / 272; background: #fff; box-shadow: 0 0 0 1px var(--muted); }
@@ -43,7 +46,7 @@
 .stage-tools { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 
 .layers { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.layers:empty::before { content: 'Nothing yet. Add a text, a parameter or a picture.'; color: var(--muted); font-size: 13px; }
+.layers:empty::before { content: 'Nothing yet. Add a text, a parameter, a widget or a picture.'; color: var(--muted); font-size: 13px; }
 .layers li { display: flex; gap: 4px; align-items: center; }
 .layers .pick { flex: 1; min-width: 0; font: inherit; font-size: 13px; text-align: left; padding: 5px 10px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--text); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layers .pick:hover { background: var(--bg); }
@@ -58,3 +61,16 @@
 .props .chip { cursor: pointer; font-size: 12px; padding: 3px 8px; }
 .props .check { margin-bottom: 10px; font-size: 13px; color: var(--text); }
 .props .actions { flex-wrap: wrap; justify-content: flex-start; }
+
+/* Widget settings, in the properties and in the dialog of the shared ones */
+.group-label { font-weight: 600; font-size: 13px; }
+[data-setting] .check { margin: 0; font-size: 13px; color: var(--text); }
+.place-now { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.place-name { min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.places { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 7px; }
+.places:empty { display: none; }
+.places button { display: block; width: 100%; padding: 6px 10px; font: inherit; font-size: 13px; text-align: left; border: 0; background: transparent; color: var(--text); cursor: pointer; }
+.places button:hover { background: var(--bg); }
+.places button:focus-visible { outline-offset: -2px; }
+.places small { color: var(--muted); }
+#widget-credit a { color: inherit; }

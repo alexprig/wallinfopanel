@@ -1,0 +1,31 @@
+using System.Text.Json.Nodes;
+using SkiaSharp;
+
+namespace WallIServer.Widgets;
+
+/// <summary>Draws a prepared widget into its box. The canvas is already clipped to the box.</summary>
+public delegate void WidgetDrawing(SKCanvas canvas, SKRect box);
+
+/// <summary>What a widget draws from: its settings (defaults filled in) and the time.</summary>
+/// <param name="MayWait">True for the editor, false for the panel: then nothing slow may be waited for.</param>
+public sealed record WidgetContext(JsonObject Shared, JsonObject Own, DateTimeOffset Now, bool MayWait);
+
+/// <summary>A kind of widget that can be placed on boards.</summary>
+public interface IWidget
+{
+    /// <summary>The name used in boards, URLs and file names: lower-case letters, digits and hyphens.</summary>
+    string Type { get; }
+    string Name { get; }
+    int DefaultWidth { get; }
+    int DefaultHeight { get; }
+    /// <summary>Who to thank for the data, shown in the shared settings dialog.</summary>
+    string? Credit { get; }
+    string? CreditUrl { get; }
+    /// <summary>One set for all copies of the widget.</summary>
+    IReadOnlyList<WidgetSetting> SharedSettings { get; }
+    /// <summary>One set for each copy on a board.</summary>
+    IReadOnlyList<WidgetSetting> OwnSettings { get; }
+
+    /// <summary>Collects what is needed and returns the drawing. Called for several copies at once.</summary>
+    Task<WidgetDrawing> PrepareAsync(WidgetContext context, CancellationToken ct);
+}

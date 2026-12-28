@@ -7,7 +7,7 @@ A battery-powered 5.79" 4-grey e-paper wall panel (Waveshare 792×272 + NodeMCU 
 | Folder | What |
 |--------|------|
 | [`WallISetup/`](WallISetup/) | ESP8266 firmware (C++, VS Code + PlatformIO). SETUP mode over USB, RUN mode with deep sleep |
-| [`WallIServer/`](WallIServer/) | .NET 10 server: device API, admin API (boards of texts, parameters and pictures, drawn in 4 greys), the Web Serial **setup page** at `/setup/` and the **admin page** at `/admin/` (devices, status, settings, board editor) |
+| [`WallIServer/`](WallIServer/) | .NET 10 server: device API, admin API (boards of texts, parameters, pictures and widgets such as [Open-Meteo](https://open-meteo.com/) weather, which gets the place's coordinates rounded to about 1 km; drawn in 4 greys), the Web Serial **setup page** at `/setup/` and the **admin page** at `/admin/` (devices, status, settings, board editor) |
 | [`docs/protocol.md`](docs/protocol.md) | **The contract** between both: gray2 format, regions, HTTP headers, serial setup protocol |
 | [`docs/firmware-design.md`](docs/firmware-design.md) | Modes, setup switch, LED codes, memory plan |
 | [`docs/hardware-spec.md`](docs/hardware-spec.md) | Components, feasibility, energy budget, battery choice, wiring |
