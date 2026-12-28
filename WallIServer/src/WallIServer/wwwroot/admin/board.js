@@ -375,7 +375,7 @@
 
   function widgetProps(c) {
     const widget = widgets[c.widget];
-    if (!widget) return [el('h2', { textContent: 'Unknown widget' }), el('p', { className: 'hint', textContent: 'The server no longer has this widget.' })];
+    if (!widget) return [el('h2', { textContent: 'Unknown widget' }), el('p', { className: 'hint', textContent: 'The server no longer has this widget. Delete it to save the board.' })];
     const sharedPlace = widget.sharedSettings.find((s) => s.kind === 'place');
     const defaultPlace = sharedPlace && widget.shared[sharedPlace.name];
     return [
@@ -559,8 +559,9 @@
   $('#btn-undo').addEventListener('click', () => restore(history.undo()));
   $('#btn-redo').addEventListener('click', () => restore(history.redo()));
   document.addEventListener('keydown', (e) => {
-    if (!(e.ctrlKey || e.metaKey) || $('#editor').hidden || widgetDialog.open) return;
+    if (!(e.ctrlKey || e.metaKey) || $('#editor').hidden) return;
     const key = e.key.toLowerCase();
+    if (widgetDialog.open) { if (key === 's') e.preventDefault(); return; } // no "Save page" of the browser
     if (key === 's') { e.preventDefault(); document.activeElement?.blur?.(); save(); return; }
     if (e.target.matches('textarea, input:not([type=checkbox])')) return; // the field's own undo
     if (key === 'z') { e.preventDefault(); restore(e.shiftKey ? history.redo() : history.undo()); }

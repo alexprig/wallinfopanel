@@ -91,10 +91,10 @@ public class WeatherWidgetTests : IDisposable
     }
 
     /// <summary>The editor's preview of a board, as PNG.</summary>
-    private async Task<byte[]> PreviewAsync(WidgetComponent component)
+    private async Task<byte[]> PreviewAsync(params WidgetComponent[] components)
     {
         _token ??= await _app.CreateDeviceAsync("hall");
-        var board = new Board { Components = [component] };
+        var board = new Board { Components = components };
         var res = await _admin.PostAsync("/api/devices/hall/board/preview",
             new StringContent(JsonSerializer.Serialize(board, Board.JsonOptions), Encoding.UTF8, "application/json"));
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
@@ -132,23 +132,46 @@ public class WeatherWidgetTests : IDisposable
         Assert.Equal(1, Source.Calls);
     }
 
-    [Fact]
-    public async Task Preview_GivesUpAfter5Seconds()
+    /// <summary>The same test, with a widget that waits this long for new weather.</summary>
+    private static WeatherWidgetTests Waiting(TimeSpan wait) => new(new TestApp
     {
-        // The same widget with a shorter wait.
-        using var test = new WeatherWidgetTests(new TestApp
+        ConfigureServices = services =>
         {
-            ConfigureServices = services =>
-            {
-                services.Remove(services.Single(s => s.ImplementationType == typeof(WeatherWidget)));
-                services.AddSingleton<IWidget>(sp =>
-                    new WeatherWidget(sp.GetRequiredService<WeatherCache>(), TimeSpan.FromMilliseconds(50)));
-            },
-        });
+            services.Remove(services.Single(s => s.ImplementationType == typeof(WeatherWidget)));
+            services.AddSingleton<IWidget>(sp => new WeatherWidget(sp.GetRequiredService<WeatherCache>(), wait));
+        },
+    });
+
+    [Fact]
+    public async Task Preview_GivesUpAfterTheWait()
+    {
+        using var test = Waiting(TimeSpan.FromMilliseconds(50));
         test.Source.Delay = _ => new TaskCompletionSource().Task; // never answers
 
         Assert.Equal(PngPreview.Render(Message("No data")), await test.PreviewAsync(Weather(Berlin)));
         Assert.Equal(1, test.Source.Calls);
+    }
+
+    [Fact]
+    public async Task Preview_WaitsForAllNewPlacesAtOnce()
+    {
+        using var test = Waiting(TimeSpan.FromSeconds(10));
+        // No fetch answers before all three have started: one after another, the first two would give up.
+        var allStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        test.Source.Delay = _ =>
+        {
+            if (test.Source.Calls == 3) allStarted.TrySetResult();
+            return allStarted.Task;
+        };
+        Place[] places = [Berlin, Haifa, new("Oslo", 59.91, 10.75)];
+        WidgetComponent[] components = [.. places.Select((p, i) => Weather(p) with { X = i * 264, W = 256 })];
+
+        var preview = await test.PreviewAsync(components);
+
+        var view = WeatherView.Create(_weather, SampleWeather.Metric, _app.Time.Now);
+        WidgetDrawing shown = (canvas, box) => WeatherDrawing.Draw(canvas, box, view, AllParts, null);
+        Assert.Equal(PngPreview.Render(Drawn(new() { [0] = shown, [1] = shown, [2] = shown }, components)), preview);
+        Assert.Equal(3, test.Source.Calls);
     }
 
     [Fact]
@@ -234,6 +257,18 @@ public class WeatherWidgetTests : IDisposable
         await PreviewAsync(Weather(Berlin));
 
         Pass(120);
+        Assert.Equal(Shown(), await PanelAsync(Weather(Berlin)));
+        Pass(1);
+        Assert.Equal(Shown(asOf: "as of 13:00"), await PanelAsync());
+    }
+
+    [Fact]
+    public async Task AsOf_ComesAnHourAfterALongInterval()
+    {
+        await SetSharedAsync(new() { ["refreshMinutes"] = "180" });
+        await PreviewAsync(Weather(Berlin));
+
+        Pass(4 * 60);
         Assert.Equal(Shown(), await PanelAsync(Weather(Berlin)));
         Pass(1);
         Assert.Equal(Shown(asOf: "as of 13:00"), await PanelAsync());

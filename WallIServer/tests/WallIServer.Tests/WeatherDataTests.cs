@@ -432,6 +432,22 @@ public class WeatherDataTests : IDisposable
     }
 
     [Fact]
+    public async Task RunOnce_GoesOnPastAnOddPlaceInABoard()
+    {
+        // The API refuses such a place; a board file edited by hand can still hold one.
+        await BoardAsync("aaa", new WidgetComponent
+        {
+            Widget = "weather", W = 296, H = 248,
+            Settings = new JsonObject { ["place"] = JsonNode.Parse("""{"name":"B","latitude":1,"longitude":2,"Name":5}""") },
+        });
+        await BoardAsync("bbb", Weather(Haifa));
+
+        await Refresher().RunOnceAsync(default);
+
+        Assert.Equal([Haifa], Source.Fetched);
+    }
+
+    [Fact]
     public async Task RunOnce_DeletesWeatherOlderThanADay()
     {
         await RefreshAsync(Haifa);

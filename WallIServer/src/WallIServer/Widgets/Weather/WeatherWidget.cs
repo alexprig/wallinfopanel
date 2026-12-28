@@ -28,7 +28,10 @@ public sealed class WeatherWidget(WeatherCache cache, TimeSpan? maxWait = null) 
 
         var view = WeatherView.Create(data, Units(context.Shared), context.Now);
         var parts = Parts(context.Own);
-        var asOf = context.Now - data.FetchedAt > 2 * WeatherSettings.RefreshInterval(context.Shared)
+        var interval = WeatherSettings.RefreshInterval(context.Shared);
+        // Two missed fetches, but an hour late at most: two long intervals would reach "No data".
+        var late = TimeSpan.FromTicks(Math.Min((2 * interval).Ticks, (interval + TimeSpan.FromHours(1)).Ticks));
+        var asOf = context.Now - data.FetchedAt > late
             ? "as of " + WeatherView.LocalTime(data, data.FetchedAt).ToString("HH:mm", CultureInfo.InvariantCulture)
             : null;
         return (canvas, box) => WeatherDrawing.Draw(canvas, box, view, parts, asOf);

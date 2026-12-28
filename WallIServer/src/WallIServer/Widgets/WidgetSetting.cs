@@ -20,17 +20,30 @@ public sealed record WidgetSetting(string Name, string Label, SettingKind Kind, 
     public const int MaxPlaceNameLength = 100;
 
     /// <summary>What is wrong with a value, or null when it is valid.</summary>
-    public string? Error(JsonNode? value)
+    public string? Error(JsonNode? value) => IsValid(value) ? null : Kind switch
     {
-        var json = JsonSerializer.SerializeToElement(value); // the same checks for parsed and built values
-        return Kind switch
+        SettingKind.Choice => $"{Name} must be one of: {OptionValues}.",
+        SettingKind.Flags => $"{Name} must list at least one of: {OptionValues}; each only once.",
+        SettingKind.Place =>
+            $"{Name} must be null or have a name of 1 to {MaxPlaceNameLength} characters, a latitude, a longitude and nothing else.",
+        _ => throw new InvalidOperationException($"Unknown setting kind {Kind}."),
+    };
+
+    private bool IsValid(JsonNode? value)
+    {
+        try
         {
-            SettingKind.Choice => IsOption(json) ? null : $"{Name} must be one of: {OptionValues}.",
-            SettingKind.Flags => AreFlags(json) ? null : $"{Name} must list at least one of: {OptionValues}; each only once.",
-            SettingKind.Place => json.ValueKind == JsonValueKind.Null || IsPlace(json) ? null
-                : $"{Name} must be null or have a name of 1 to {MaxPlaceNameLength} characters, a latitude and a longitude.",
-            _ => throw new InvalidOperationException($"Unknown setting kind {Kind}."),
-        };
+            var json = JsonSerializer.SerializeToElement(value); // the same checks for parsed and built values
+            return Kind switch
+            {
+                SettingKind.Choice => IsOption(json),
+                SettingKind.Flags => AreFlags(json),
+                SettingKind.Place => json.ValueKind == JsonValueKind.Null || IsPlace(json),
+                _ => false,
+            };
+        }
+        // A lone surrogate, such as "\ud800", can be parsed but not read or written as text.
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException) { return false; }
     }
 
     private string OptionValues => string.Join(", ", (Options ?? []).Select(o => o.Value));
@@ -47,6 +60,8 @@ public sealed record WidgetSetting(string Name, string Label, SettingKind Kind, 
 
     private static bool IsPlace(JsonElement json) =>
         json.ValueKind == JsonValueKind.Object
+        // Nothing else: reading a Place ignores case, so e.g. "Name" would replace "name".
+        && json.EnumerateObject().All(p => p.Name is "name" or "latitude" or "longitude")
         && json.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
         && name.GetString()!.Length is >= 1 and <= MaxPlaceNameLength
         && IsWithin(json, "latitude", 90) && IsWithin(json, "longitude", 180);

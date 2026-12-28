@@ -159,6 +159,10 @@ public class WidgetTests : IDisposable
     [InlineData(""" "widget":"fake","settings":null """, "components[0].settings")]
     [InlineData(""" "widget":"fake","settings":{"mode":"a","mode":"b"} """, "components[0].settings")]
     [InlineData(""" "widget":"fake","settings":[] """, "components[0].settings")]
+    [InlineData(""" "widget":"fake","settings":{"mode":"\ud800"} """, "components[0].settings.mode")]
+    [InlineData(""" "widget":"weather","settings":{"place":{"name":"B","latitude":1,"longitude":2,"Name":5}} """, "components[0].settings.place")]
+    [InlineData(""" "widget":"weather","settings":{"place":{"name":"\ud800","latitude":1,"longitude":2}} """, "components[0].settings.place")]
+    [InlineData(""" "widget":"fake","settings":{"\ud800":1} """, "components[0].settings")]
     public async Task InvalidWidget_Is400(string properties, string field)
     {
         await _app.CreateDeviceAsync("hall");
@@ -277,6 +281,13 @@ public class WidgetTests : IDisposable
     [InlineData("""{"place":{"name":"x","latitude":0,"longitude":-180.5}}""", "place")]
     [InlineData("""{"place":{"name":"x","latitude":0}}""", "place")]
     [InlineData("""{"place":{"name":"x","latitude":"0","longitude":0}}""", "place")]
+    [InlineData("""{"place":{"name":"x","latitude":1,"longitude":2,"Name":5}}""", "place")]
+    [InlineData("""{"place":{"name":"x","latitude":1,"longitude":2,"country":"IL"}}""", "place")]
+    [InlineData("""{"place":{"name":"\ud800","latitude":1,"longitude":2}}""", "place")]
+    [InlineData("""{"place":{"name":"x","latitude":1,"longitude":2,"\ud800":1}}""", "settings")]
+    [InlineData("""{"unit":"\ud800"}""", "unit")]
+    [InlineData("""{"parts":["now","\udc00"]}""", "parts")]
+    [InlineData("""{"\ud800":1}""", "settings")]
     [InlineData("""{"foo":1}""", "foo")]
     [InlineData("""{"unit":"f","unit":"c"}""", "settings")]
     [InlineData("[]", "settings")]
@@ -299,6 +310,10 @@ public class WidgetTests : IDisposable
     [InlineData("null")]
     [InlineData("""{"unit":"f","unit":"c"}""")]
     [InlineData("""{"unit":"k"}""")]
+    [InlineData("""{"unit":"\ud800"}""")]
+    [InlineData("""{"place":{"name":"\ud800","latitude":1,"longitude":2}}""")]
+    [InlineData("""{"parts":["\ud800"]}""")]
+    [InlineData("""{"\ud800":1}""")]
     public async Task DamagedSharedSettings_FallBackToDefaults(string content)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);

@@ -61,7 +61,7 @@ Hours and days follow the **place's** time zone, not the panel's *(my call)*.
 |---|---|
 | No place chosen | "Choose a place" |
 | No weather yet, or older than 6 h | "No data" |
-| Older than two fetch intervals | the last weather, with "as of 14:30" at the bottom |
+| Older than two fetch intervals, or than one interval plus 1 hour, whichever comes first | the last weather, with "as of 14:30" at the bottom |
 
 ## Known limit
 

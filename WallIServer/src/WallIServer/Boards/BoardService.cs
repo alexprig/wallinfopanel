@@ -19,9 +19,13 @@ public sealed class BoardService(PictureStore pictures, ParameterCatalog paramet
         foreach (var id in board.Components.OfType<ImageComponent>().Select(c => c.PictureId).Distinct())
             if (await pictures.ReadAsync(id, ct) is { } file) files[id] = file;
 
+        // All at once: several widgets waiting for new data take one wait, not one each.
+        var prepared = await Task.WhenAll(board.Components.Select(c => c is WidgetComponent w
+            ? PrepareAsync(w, now, mayWait, ct)
+            : Task.FromResult<WidgetDrawing?>(null)));
         var drawings = new Dictionary<int, WidgetDrawing>();
-        for (int i = 0; i < board.Components.Count; i++)
-            if (board.Components[i] is WidgetComponent c && await PrepareAsync(c, now, mayWait, ct) is { } drawing)
+        for (int i = 0; i < prepared.Length; i++)
+            if (prepared[i] is { } drawing)
                 drawings[i] = drawing;
 
         return new RenderedBoard(BoardRenderer.Render(board, values, files, drawings), Placeholders.NextChange(board, values));

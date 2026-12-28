@@ -35,19 +35,19 @@ public sealed class WeatherRefresher(WeatherCache cache, DeviceStore devices, Wi
         var places = new Dictionary<string, Place>();
         foreach (var device in await devices.ListAsync(ct))
         {
-            Board board;
-            using (await devices.AcquireAsync(device.Id, ct))
+            try // one odd board must not stop the others
             {
-                try { board = await devices.LoadBoardAsync(device.Id, ct); }
-                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
-                {
-                    log.LogError(ex, "Weather: the board of device {Device} can't be read", device.Id);
-                    continue;
-                }
+                Board board;
+                using (await devices.AcquireAsync(device.Id, ct))
+                    board = await devices.LoadBoardAsync(device.Id, ct);
+                foreach (var c in board.Components.OfType<WidgetComponent>().Where(c => c.Widget == WeatherSettings.Type))
+                    if (WeatherSettings.PlaceOf(shared, WidgetCatalog.WithDefaults(widget.OwnSettings, c.Settings)) is { } place)
+                        places.TryAdd(WeatherCache.Key(place), place);
             }
-            foreach (var c in board.Components.OfType<WidgetComponent>().Where(c => c.Widget == WeatherSettings.Type))
-                if (WeatherSettings.PlaceOf(shared, WidgetCatalog.WithDefaults(widget.OwnSettings, c.Settings)) is { } place)
-                    places.TryAdd(WeatherCache.Key(place), place);
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                log.LogError(ex, "Weather: the board of device {Device} can't be read", device.Id);
+            }
         }
 
         await Task.WhenAll(places.Values.Select(p => cache.RefreshAsync(p, interval, ct)));

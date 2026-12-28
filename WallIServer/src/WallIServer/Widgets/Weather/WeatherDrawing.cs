@@ -113,7 +113,7 @@ public static class WeatherDrawing
     private static void DrawHours(SKCanvas canvas, SKRect box, float scale, IReadOnlyList<ForecastHour> hours)
     {
         // The title has its own row: the first hours can be the warmest.
-        Text(canvas, "NEXT 12 H", box.Left + Margin * scale, box.Top + 7 * scale, 9 * scale, DarkGrey, bold: true);
+        Text(canvas, "NEXT 12 H", box.Left + Margin * scale, box.Top + 8.5f * scale, 9 * scale, DarkGrey, bold: true);
         float left = box.Left + 20 * scale, right = box.Right - 20 * scale;
         float top = box.Top + 25 * scale, bottom = MathF.Round(box.Bottom - 14 * scale);
         float step = (right - left) / (WeatherView.HourCount - 1);
