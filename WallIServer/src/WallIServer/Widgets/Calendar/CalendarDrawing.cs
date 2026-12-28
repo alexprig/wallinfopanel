@@ -103,13 +103,16 @@ public static class CalendarDrawing
             align: SKTextAlign.Right, maxWidth: half);
     }
 
-    /// <summary>Passed events are dithered instead of grey, and bold: thin letters would fall apart.</summary>
+    /// <summary>
+    /// The titles of passed events are dithered instead of grey, and bold: thin letters would fall apart. Their
+    /// times are only thin: dithered, a 6 looks like an 8.
+    /// </summary>
     private static void DrawRow(SKCanvas canvas, SKRect box, float top, float scale, CalendarRow row, float titleOffset, bool strike)
     {
         bool passed = row.State == RowState.Passed;
         float x = box.Left + titleOffset, size = TitleSize * scale, y = Baseline(top, scale);
         var title = Shortened(row.Title, size, passed, box.Right - Margin * scale - x);
-        Sharp(canvas, row.Time, box.Left + Margin * scale, y, TimeSize * scale, Black, bold: true, dithered: passed);
+        Sharp(canvas, row.Time, box.Left + Margin * scale, y, TimeSize * scale, Black, bold: !passed);
         Sharp(canvas, title, x, y, size, Black, bold: passed, dithered: passed);
         if (passed && strike)
             HorizontalLine(canvas, x, x + Width(title, size, bold: true), top + 10 * scale, scale, Black);
