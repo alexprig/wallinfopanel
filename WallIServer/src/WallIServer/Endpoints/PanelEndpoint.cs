@@ -29,6 +29,7 @@ public static class PanelEndpoint
         HttpContext http,
         DeviceStore store,
         BoardService boards,
+        HistoryStore history,
         TimeProvider time,
         IOptions<WallIServerOptions> options,
         ILoggerFactory loggerFactory,
@@ -66,6 +67,8 @@ public static class PanelEndpoint
 
         var now = time.GetUtcNow();
         RecordTelemetry(device, http, now);
+        var reported = ReportedValues.Parse(http.Request.Headers);
+        device.Latest.Update(reported, now);
         ClearPendingUrlIfReached(device, http.Request);
         ClearUsedNextInterval(device, now);
 
@@ -97,6 +100,14 @@ public static class PanelEndpoint
         device.Telemetry.LastResponse = answer.Name;
         WriteParameterHeaders(response, device, drawn.NextChange, now);
         await store.SaveAsync(device, ct);
+        try
+        {
+            await history.AppendAsync(deviceId, new HistoryEntry(now, reported, device.Telemetry.LastIntervalSeconds), ct);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.LogError(ex, "Device {DeviceId}: history can't be written", deviceId);
+        }
 
         response.Headers.ETag = ETag.Quote(currentHex);
         if (answer.Refresh is not null) response.Headers["X-Refresh"] = answer.Refresh;
@@ -172,13 +183,13 @@ public static class PanelEndpoint
         var t = device.Telemetry;
         t.LastSeen = now;
         t.RemoteIp = http.Connection.RemoteIpAddress?.ToString();
-        t.Firmware = Clean(h["X-Fw"].ToString(), 32);
+        t.Firmware = ReportedValues.CleanText(h["X-Fw"].ToString(), 32);
         t.BattMv = ParseInt(h["X-Batt-mV"].ToString());
         t.Rssi = ParseInt(h["X-Rssi"].ToString());
         t.FastCount = ParseInt(h["X-Fast-Count"].ToString());
-        t.Boot = Clean(h["X-Boot"].ToString(), 16);
-        t.LastError = Clean(h["X-Last-Error"].ToString(), 32);
-        t.UserAgent = Clean(h.UserAgent.ToString(), 64);
+        t.Boot = ReportedValues.CleanText(h["X-Boot"].ToString(), 16);
+        t.LastError = ReportedValues.CleanText(h["X-Last-Error"].ToString(), 32);
+        t.UserAgent = ReportedValues.CleanText(h.UserAgent.ToString(), 64);
     }
 
     /// <summary>
@@ -239,11 +250,4 @@ public static class PanelEndpoint
 
     private static int? ParseInt(string value) =>
         int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null;
-
-    /// <summary>The printable ASCII characters of a header, at most <paramref name="max"/>; null when none are left.</summary>
-    private static string? Clean(string value, int max)
-    {
-        var clean = string.Concat(value.Where(c => c is >= ' ' and <= '~').Take(max));
-        return string.IsNullOrWhiteSpace(clean) ? null : clean;
-    }
 }

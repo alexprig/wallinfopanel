@@ -48,6 +48,9 @@ public sealed class DeviceRecord
     public int IdlePolls { get; set; }
 
     public DeviceTelemetry Telemetry { get; set; } = new();
+
+    /// <summary>What boards show as <c>{board.*}</c>: each value with the time it was last reported.</summary>
+    public LatestValues Latest { get; set; } = new();
 }
 
 /// <summary>Last values reported by the device in its request headers (protocol.md §2.1).</summary>

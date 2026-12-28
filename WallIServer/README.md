@@ -50,6 +50,7 @@ The listen address is `Kestrel:Endpoints:Http:Url` (`http://0.0.0.0:5080`). Over
 ```
 data/devices/{id}/device.json          settings, telemetry, SHA-256 hash of the token, current ETag, version list
 data/devices/{id}/board.json           what the device shows
+data/devices/{id}/history/{day}.jsonl  what the panel reported with each request, 30 days
 data/devices/{id}/versions/{etag}.g2   last N gray2 bodies (53,856 B each), oldest pruned
 data/pictures/{id}.png, {id}.json      picture library, shared by all devices
 data/widgets/{type}.json               shared settings of a widget

@@ -29,7 +29,32 @@ public static class AdminEndpoints
         g.MapPost("/{id}/token", RotateTokenAsync)
             .WithName("RotateToken").WithSummary("Issue a new token; the old one stops working.")
             .ProducesProblem(StatusCodes.Status404NotFound);
+        g.MapGet("/{id}/history", HistoryAsync)
+            .WithName("GetDeviceHistory").WithSummary("What the panel reported, oldest first. Query: days = 1 … 30 (default 7).")
+            .ProducesValidationProblem().ProducesProblem(StatusCodes.Status404NotFound);
         return app;
+    }
+
+    /// <param name="Battery">Charge in percent, worked out from <paramref name="BattMv"/>.</param>
+    public sealed record HistoryResponse(DateTimeOffset Time, string? Name, int? BattMv, int? Battery, string? Ip, string? Ssid,
+        int? Rssi, string? Firmware, int? SleepSeconds)
+    {
+        public static HistoryResponse From(HistoryEntry e) => new(e.Time, e.Values.Name, e.Values.BattMv,
+            e.Values.BattMv is { } mv ? Storage.Battery.Percent(mv) : null, e.Values.Ip, e.Values.Ssid, e.Values.Rssi,
+            e.Values.Firmware, e.SleepSeconds);
+    }
+
+    private static async Task<IResult> HistoryAsync(string id, DeviceStore store, HistoryStore history, TimeProvider time, CancellationToken ct, int days = 7)
+    {
+        if (!DeviceStore.IsValidId(id)) return DeviceNotFound(id);
+        if (days is < 1 or > HistoryStore.Days)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["days"] = [$"days must be 1 … {HistoryStore.Days}."] });
+        using (await store.AcquireAsync(id, ct))
+        {
+            if (await store.LoadAsync(id, ct) is null) return DeviceNotFound(id);
+            var entries = await history.ReadAsync(id, time.GetUtcNow().AddDays(-days), ct);
+            return Results.Ok(entries.Select(HistoryResponse.From).ToList());
+        }
     }
 
     private static async Task<IResult> ListAsync(DeviceStore store, TimeProvider time, CancellationToken ct)

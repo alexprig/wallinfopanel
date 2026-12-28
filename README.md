@@ -25,6 +25,22 @@ cd WallIServer && dotnet run --project src/WallIServer          # server on http
 cd WallISetup && pio run -t upload                                 # flash the panel
 ```
 
+## Board parameters
+
+The panel reports facts about itself with every request. Put them in any text on a board; the editor lists them under **Parameters**.
+
+| Parameter | Example |
+|-----------|---------|
+| `{board.name}` | `wallpanel-3fa2`, the name set on the setup page |
+| `{board.battery}`, `{board.voltage}` | `70%`, `3.92 V`. The percentage is for a Li-ion cell |
+| `{board.ip}`, `{board.wifi}`, `{board.signal}` | `192.168.1.42`, `Home`, `-61 dBm` |
+| `{board.firmware}` | `0.3.0` |
+| `{board.updated}` | `28.12. 22:03`, the last request |
+
+- **Charts** of the last 24 hours, 7 or 30 days are on each device's card, and in the editor below the properties of a text with battery, voltage or signal.
+- **`—`** means the panel hasn't reported it: no battery is wired, or its firmware is older than 0.3.0.
+- The signal changes with almost every update, so a board that shows it is redrawn almost every time. That costs battery.
+
 ## Widgets
 
 Widgets are ready-made blocks for a board that fetch their own data.

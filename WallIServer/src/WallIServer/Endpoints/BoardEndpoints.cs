@@ -39,7 +39,7 @@ public static class BoardEndpoints
             .WithSummary("Delete a picture that no board uses.").ProducesProblem(StatusCodes.Status409Conflict);
 
         g.MapGet("/parameters", ParametersAsync).WithName("ListParameters")
-            .WithSummary("Parameters usable in texts. Query: device = id, for its time zone (default UTC).");
+            .WithSummary("Parameters usable in texts. Query: device = id, for its time zone (default UTC) and its board.* values.");
         return app;
     }
 
@@ -160,17 +160,17 @@ public static class BoardEndpoints
 
     private static async Task<IResult> ParametersAsync(string? device, DeviceStore store, ParameterCatalog catalog, TimeProvider time, CancellationToken ct)
     {
-        var timeZone = TimeZoneInfo.Utc;
+        DeviceRecord? record = null;
         if (!string.IsNullOrEmpty(device))
         {
             if (!DeviceStore.IsValidId(device)) return AdminEndpoints.DeviceNotFound(device);
             using (await store.AcquireAsync(device, ct))
             {
-                if (await store.LoadAsync(device, ct) is not { } record) return AdminEndpoints.DeviceNotFound(device);
-                timeZone = record.ResolveTimeZone();
+                record = await store.LoadAsync(device, ct);
+                if (record is null) return AdminEndpoints.DeviceNotFound(device);
             }
         }
-        return Results.Ok(catalog.Get(time.GetUtcNow(), timeZone).Values
+        return Results.Ok(catalog.Get(time.GetUtcNow(), record?.ResolveTimeZone() ?? TimeZoneInfo.Utc, record).Values
             .Select(p => new ParameterResponse(p.Name, p.Type, p.Format(null), p.DefaultFormat)));
     }
 

@@ -10,6 +10,7 @@ namespace WallIServer.Storage;
 /// <summary>
 /// File-based device storage under <c>DataDirectory</c>:
 /// <c>devices/{id}/device.json</c>, <c>devices/{id}/board.json</c> and <c>devices/{id}/versions/{etagHex}.g2</c>.
+/// <see cref="HistoryStore"/> adds <c>devices/{id}/history</c>.
 /// Callers hold the per-device lock (<see cref="AcquireAsync"/>) around every read-modify-write.
 /// All writes are atomic (temp file + rename).
 /// </summary>
@@ -166,6 +167,8 @@ public sealed class DeviceStore
         if (!IsValidId(id)) throw new ArgumentException($"Invalid device id '{id}'.", nameof(id));
         return Path.Combine(_devicesRoot, id);
     }
+
+    internal string HistoryDir(string id) => Path.Combine(DeviceDir(id), "history");
 
     private string DeviceFile(string id) => Path.Combine(DeviceDir(id), "device.json");
 

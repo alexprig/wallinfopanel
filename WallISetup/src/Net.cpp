@@ -159,6 +159,12 @@ Err update(const UpdateRequest& req, UpdateResponse& res) {
   http.addHeader("X-Fw", FW_VERSION);
   http.addHeader("X-Batt-mV", String(req.battMv));
   http.addHeader("X-Rssi", String(req.rssi));
+  char encoded[kMaxEncodedLen + 1];
+  percentEncode(req.name, encoded, sizeof encoded);
+  http.addHeader("X-Name", encoded);
+  percentEncode(req.ssid, encoded, sizeof encoded);
+  http.addHeader("X-Ssid", encoded);
+  http.addHeader("X-Ip", WiFi.localIP().toString());
   http.addHeader("X-Boot", req.bootInit ? "init" : "timer");
   http.addHeader("X-Fast-Count", String(req.fastCount));
   if (req.lastErr != Err::Ok) http.addHeader("X-Last-Error", errName(req.lastErr));

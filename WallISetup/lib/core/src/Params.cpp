@@ -50,6 +50,26 @@ bool updateUrlValid(const char* url) {
   return visibleAscii(url);
 }
 
+void percentEncode(const char* text, char* out, size_t size) {
+  static const char kHex[] = "0123456789ABCDEF";
+  if (size == 0) return;
+  size_t n = 0;
+  for (const char* p = text; *p != '\0'; ++p) {
+    const uint8_t c = uint8_t(*p);
+    const bool plain = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' ||
+                       c == '.' || c == '_' || c == '~';
+    if (n + (plain ? 1 : 3) >= size) break;
+    if (plain) {
+      out[n++] = char(c);
+    } else {
+      out[n++] = '%';
+      out[n++] = kHex[c >> 4];
+      out[n++] = kHex[c & 0x0F];
+    }
+  }
+  out[n] = '\0';
+}
+
 uint32_t nextSleepSeconds(uint32_t intervalS, uint8_t consecutiveFailures) {
   const uint32_t interval = clampInterval(intervalS);
   if (consecutiveFailures == 0) return interval;

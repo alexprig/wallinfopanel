@@ -105,7 +105,8 @@
     const frame = el('div', { className: 'picture-frame' }, el('span', { className: 'placeholder', textContent: 'Loading board…' }));
     const editUrl = `board.html?device=${encodeURIComponent(device.id)}`;
     card.append(el('div', { className: 'picture' }, el('a', { href: editUrl, title: 'Edit board' }, frame), el('div', { className: 'meta-slot' }),
-      el('div', { className: 'picture-actions' }, el('a', { href: editUrl, className: 'btn btn-small btn-primary', textContent: 'Edit board' }))));
+      el('div', { className: 'picture-actions' }, el('a', { href: editUrl, className: 'btn btn-small btn-primary', textContent: 'Edit board' })),
+      (card._charts = WalliCharts.create({ deviceId: device.id, names: ['board.battery', 'board.signal'] })).node));
 
     updateCard(card, device);
     return card;
@@ -116,6 +117,7 @@
     $('.name', card).textContent = device.name;
     $('.stats-slot', card).replaceChildren(renderStats(device));
     $('.meta-slot', card).replaceChildren(renderPictureMeta(device));
+    card._charts.update({ intervalSeconds: device.intervalSeconds, version: device.telemetry?.lastSeen ?? '' });
     const settings = $('form.settings', card);
     if (settings && !settings.dataset.dirty) fillSettings(settings, device);
     refreshPreview(device.id, card); // pass the card: a new card isn't in the page yet

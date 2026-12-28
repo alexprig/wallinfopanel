@@ -2,32 +2,46 @@ using System.Globalization;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using WallIServer.Scheduling;
+using WallIServer.Storage;
 
 namespace WallIServer.Boards;
 
 [JsonConverter(typeof(CamelCaseEnumConverter<ParameterType>))]
-public enum ParameterType { Time, Date }
+public enum ParameterType { Time, Date, DateTime, Number, Text }
 
 /// <summary>A value that texts can show.</summary>
+/// <param name="Value">Null when it isn't known (yet).</param>
 /// <param name="NextChange">
 /// When the panel should wake up for the next value, or null when it needn't (<c>time</c> changes all the time).
 /// </param>
-public sealed record Parameter(string Name, ParameterType Type, IFormattable Value, string DefaultFormat, DateTimeOffset? NextChange = null)
+public sealed partial record Parameter(string Name, ParameterType Type, object? Value, string DefaultFormat, DateTimeOffset? NextChange = null)
 {
-    public string Format(string? format) =>
-        Value.ToString(string.IsNullOrEmpty(format) ? DefaultFormat : format, CultureInfo.InvariantCulture);
+    /// <summary>.NET would really write <c>D99999999</c>, a hundred million digits.</summary>
+    [GeneratedRegex(@"^[A-Za-z]\d{3,}$")]
+    private static partial Regex HugePrecision();
+
+    /// <exception cref="FormatException">The format doesn't suit the value.</exception>
+    public string Format(string? format)
+    {
+        if (string.IsNullOrEmpty(format)) format = DefaultFormat;
+        if (Value is null) return Placeholders.Missing;
+        if (Value is not IFormattable value) return Value.ToString()!;
+        if (HugePrecision().IsMatch(format)) throw new FormatException("The precision is too large.");
+        return value.ToString(format, CultureInfo.InvariantCulture);
+    }
 }
 
 /// <summary>Supplies parameters. Register another implementation to add more, e.g. from Home Assistant.</summary>
 public interface IParameterSource
 {
-    IEnumerable<Parameter> Get(DateTimeOffset now, TimeZoneInfo timeZone);
+    /// <param name="device">The device whose board is drawn, or null.</param>
+    IEnumerable<Parameter> Get(DateTimeOffset now, TimeZoneInfo timeZone, DeviceRecord? device);
 }
 
 /// <summary><c>time</c> and <c>date</c> in the device's time zone.</summary>
 public sealed class ClockParameters : IParameterSource
 {
-    public IEnumerable<Parameter> Get(DateTimeOffset now, TimeZoneInfo timeZone)
+    public IEnumerable<Parameter> Get(DateTimeOffset now, TimeZoneInfo timeZone, DeviceRecord? device)
     {
         var local = TimeZoneInfo.ConvertTime(now, timeZone).DateTime;
         yield return new Parameter("time", ParameterType.Time, TimeOnly.FromDateTime(local), "HH:mm");
@@ -36,14 +50,39 @@ public sealed class ClockParameters : IParameterSource
     }
 }
 
+/// <summary>
+/// <c>board.*</c>: what the panel last reported about itself. They have no <see cref="Parameter.NextChange"/>:
+/// a new value only comes with a request anyway.
+/// </summary>
+public sealed class BoardParameters : IParameterSource
+{
+    public IEnumerable<Parameter> Get(DateTimeOffset now, TimeZoneInfo timeZone, DeviceRecord? device)
+    {
+        if (device is null) yield break;
+        var latest = device.Latest;
+        var battMv = latest.BattMv?.Value;
+        yield return Text("board.name", latest.Name);
+        yield return new Parameter("board.battery", ParameterType.Number, battMv is { } mv ? Battery.Percent(mv) : null, "0'%'");
+        yield return new Parameter("board.voltage", ParameterType.Number, battMv / 1000m, "0.00' V'");
+        yield return Text("board.ip", latest.Ip);
+        yield return Text("board.wifi", latest.Ssid);
+        yield return new Parameter("board.signal", ParameterType.Number, latest.Rssi?.Value, "0' dBm'");
+        yield return Text("board.firmware", latest.Firmware);
+        yield return new Parameter("board.updated", ParameterType.DateTime,
+            device.Telemetry.LastSeen is { } seen ? TimeZoneInfo.ConvertTime(seen, timeZone).DateTime : null, "dd.MM. HH:mm");
+    }
+
+    private static Parameter Text(string name, Reported<string>? value) => new(name, ParameterType.Text, value?.Value, "");
+}
+
 /// <summary>All parameters by name, ignoring case.</summary>
 public sealed class ParameterCatalog(IEnumerable<IParameterSource> sources)
 {
-    public IReadOnlyDictionary<string, Parameter> Get(DateTimeOffset now, TimeZoneInfo timeZone)
+    public IReadOnlyDictionary<string, Parameter> Get(DateTimeOffset now, TimeZoneInfo timeZone, DeviceRecord? device = null)
     {
         var result = new Dictionary<string, Parameter>(StringComparer.OrdinalIgnoreCase);
         foreach (var source in sources)
-            foreach (var parameter in source.Get(now, timeZone))
+            foreach (var parameter in source.Get(now, timeZone, device))
                 result[parameter.Name] = parameter;
         return result;
     }

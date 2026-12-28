@@ -46,9 +46,12 @@ GET /api/panel/{deviceId}
 |--------|----------|-------|
 | `Authorization` | yes | `Bearer <token>` |
 | `If-None-Match` | no | The ETag of the image the device currently shows, **byte-for-byte as received** (including quotes). Omitted on an initialisation run, when no valid image is stored, or on the retry after rejected regions |
-| `X-Fw` | yes | Firmware version, e.g. `0.2.0` |
+| `X-Fw` | yes | Firmware version, e.g. `0.3.0` |
 | `X-Batt-mV` | yes | Battery voltage in mV (integer) |
 | `X-Rssi` | yes | Wi-Fi RSSI in dBm (integer) |
+| `X-Name` | no | The panel's configured `name` (§3.1), percent-encoded UTF-8: everything but `A-Z a-z 0-9 - . _ ~` as `%XX`. Since firmware 0.3.0 |
+| `X-Ssid` | no | The Wi-Fi network, encoded like `X-Name`. Since firmware 0.3.0 |
+| `X-Ip` | no | The panel's own IPv4 address. Since firmware 0.3.0 |
 | `X-Fast-Count` | yes | Fast refreshes since the last normal one (0 after a normal refresh). Without it the server never asks for a fast refresh |
 | `X-Boot` | yes | `init` (power-on / reset / after setup) or `timer` (deep-sleep wake) |
 | `X-Last-Error` | no | Error name (§4) of the previous failed cycle |
@@ -92,6 +95,8 @@ A `200` with an `X-Format` other than `gray2`, a missing or wrong `Content-Lengt
   2. If something on the board changes before the regular wake, the wake moves to 60 s after that change: midnight for `{date}`; the next start or end of an event, or midnight, for a `calendar` widget. `{time}` and the time until the next event never shorten the interval.
   3. The night pause: each device has an optional `nightStart`/`nightEnd` (`HH:mm`) and a `timeZone` (IANA, e.g. `Europe/Berlin`). If that wake falls inside the night, the seconds until `nightEnd` (local time), capped at 86400.
 - **Telemetry:** store last-seen time, firmware, battery, RSSI, boot type and last error from the request headers.
+- **Board parameters:** name, battery, IP address, network, signal and firmware are also kept one by one, each with the time of the request that brought it. A value that is missing or unusable (battery outside 1000 … 15000 mV, signal outside −120 … −1 dBm, a name or network that isn't 1 … 32 bytes of printable UTF-8) keeps the older one.
+- **History:** every accepted request adds a line to `devices/{id}/history/{yyyy-MM-dd}.jsonl` (UTC days, kept for 30 days). If that fails, the panel is answered normally.
 
 ---
 
@@ -100,7 +105,7 @@ A `200` with an `X-Format` other than `gray2`, a missing or wrong `Content-Lengt
 - **Link:** USB serial 115200 8N1 through the CH340G, with **one JSON object per line** (`\n`). Lines that aren't JSON (ROM boot noise at 74880 baud) are ignored by both sides.
 - **Request:** `{"id":<int>,"cmd":"<name>", ...}`
 - **Response:** `{"id":<same>,"ok":true, ...}` or `{"id":<same>,"ok":false,"err":"<code>","msg":"<text>"[,"field":"<key>"]}`
-- **Events** (no `id`): `{"evt":"ready","fw":"0.2.0","mode":"setup"}` once the device is ready to receive commands, and `{"evt":"log","msg":"..."}`.
+- **Events** (no `id`): `{"evt":"ready","fw":"0.3.0","mode":"setup"}` once the device is ready to receive commands, and `{"evt":"log","msg":"..."}`.
 - Maximum line length: 1024 bytes.
 
 | `cmd` | Extra request fields | Success response fields |
@@ -166,6 +171,7 @@ All admin endpoints require the header `X-Api-Key: <WallIServer:AdminApiKey>`.
 | GET | `/api/devices/{id}` | — | device + telemetry + current ETag |
 | PUT | `/api/devices/{id}` | JSON with the same fields as POST (except `id`). **Partial update**; `""` clears `nightStart`, `nightEnd`, `pendingUrl`; `nextIntervalSeconds: 0` cancels it | updated device |
 | DELETE | `/api/devices/{id}` | — | 204 |
+| GET | `/api/devices/{id}/history` | `days` (1 … 30, default 7) | what the panel reported, oldest first: `[{time, name, battMv, battery, ip, ssid, rssi, firmware, sleepSeconds}]`. `battery` is in percent; `null` = not reported. 400 for other `days` |
 | POST | `/api/devices/{id}/token` | — | `{token}` (rotates it; the old token stops working) |
 | GET | `/api/devices/{id}/board` | — | the board (§5.2) |
 | PUT | `/api/devices/{id}/board` | board JSON | the saved board. 400 names the field, e.g. `components[2].w` |
@@ -175,7 +181,7 @@ All admin endpoints require the header `X-Api-Key: <WallIServer:AdminApiKey>`.
 | POST | `/api/pictures` | multipart field `file` (PNG/JPEG/BMP/GIF/WebP, ≤ 20 MB) | **201** picture. Stored as PNG, at most 1600 px on the longer side. The same content gets the same id |
 | GET | `/api/pictures/{id}` | — | PNG |
 | DELETE | `/api/pictures/{id}` | — | 204. **409** while a board uses it |
-| GET | `/api/parameters` | `device` (optional id, for its time zone) | `[{name, type, value, defaultFormat}]` |
+| GET | `/api/parameters` | `device` (optional id, for its time zone and its `board.*` values) | `[{name, type, value, defaultFormat}]`; `type` is `time`, `date`, `dateTime`, `number` or `text` |
 | GET | `/api/widgets` | — | `[{type, name, defaultWidth, defaultHeight, credit, creditUrl, sharedSettings, ownSettings, shared}]`: the widgets, their settings (`{name, label, kind, default, options, hint}`; `kind` is `choice`, `flags`, `place`, `toggle` or `links`) and the current shared values |
 | PUT | `/api/widgets/{type}/settings` | JSON with the widget's shared settings; those left out get their defaults | all shared settings. 400 names the setting, 404 for an unknown widget |
 | POST | `/api/widgets/{type}/problems` | JSON with the own settings of a copy | `[{setting, index, message}]`: entries that can't be loaded, such as calendar links, and why. May take up to 5 s. 400 and 404 as above |
@@ -214,7 +220,18 @@ Up to 50 components, drawn in order, the last on top. `x`, `y` −2000 … 2000;
 | | `background` | box level 0 … 3, or `null` for none | 3 |
 | | `settings` | the widget's own settings for this copy; those left out have their defaults | `{}` |
 
-**Parameters** in texts: `{name}` or `{name:format}`. Available: `time` (default `HH:mm`) and `date` (default `dd.MM.yyyy`), in the device's time zone, with .NET format strings and English names. An unknown parameter or unusable format shows `—`. A missing picture shows an empty frame, and so does an unknown or failing widget. Picture pixels less than half opaque are left out; the others are drawn in their own colour.
+**Parameters** in texts: `{name}` or `{name:format}`. Available: `time` (default `HH:mm`) and `date` (default `dd.MM.yyyy`), in the device's time zone, with .NET format strings and English names. An unknown parameter, a value that was never reported or an unusable format shows `—`. A missing picture shows an empty frame, and so does an unknown or failing widget. Picture pixels less than half opaque are left out; the others are drawn in their own colour.
+
+What the panel reported about itself. None of these wakes the panel early.
+
+| Parameter | Shows | Default format |
+|-----------|-------|----------------|
+| `board.name` | the name configured on the panel | text, no formats |
+| `board.battery` | charge of a Li-ion cell (3.0 V = 0, 4.2 V = 100), in steps of 5 | `0'%'` |
+| `board.voltage` | battery voltage | `0.00' V'` |
+| `board.ip`, `board.wifi`, `board.firmware` | IP address, network, firmware version | text, no formats |
+| `board.signal` | Wi-Fi signal | `0' dBm'` |
+| `board.updated` | time of the last request, in the device's time zone | `dd.MM. HH:mm` |
 
 **Weather** (`weather`, 296 × 248 by default). A place is `null` or `{name, latitude, longitude}`.
 

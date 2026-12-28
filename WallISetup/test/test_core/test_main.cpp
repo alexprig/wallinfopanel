@@ -230,6 +230,32 @@ static void test_url_valid() {
   TEST_ASSERT_TRUE(updateUrlValid(longUrl));
 }
 
+static void test_percent_encode() {
+  char out[kMaxEncodedLen + 1];
+  percentEncode("wallpanel-3fa2", out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("wallpanel-3fa2", out);
+  percentEncode("K\xC3\xBC" "che +1", out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("K%C3%BCche%20%2B1", out);
+  percentEncode("100%\r\n", out, sizeof out);  // no line break may reach a header
+  TEST_ASSERT_EQUAL_STRING("100%25%0D%0A", out);
+  percentEncode("", out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("", out);
+
+  char longest[kMaxNameLen + 1];
+  memset(longest, 0xFF, kMaxNameLen);
+  longest[kMaxNameLen] = '\0';
+  percentEncode(longest, out, sizeof out);
+  TEST_ASSERT_EQUAL_UINT32(kMaxEncodedLen, strlen(out));
+}
+
+static void test_percent_encode_small_buffer() {
+  char out[8];
+  memset(out, 'x', sizeof out);
+  percentEncode("ab  ", out, 7);  // room for 6 characters: no half escape
+  TEST_ASSERT_EQUAL_STRING("ab%20", out);
+  TEST_ASSERT_EQUAL_CHAR('x', out[7]);
+}
+
 static void test_battery_mv() {
   TEST_ASSERT_EQUAL_UINT32(4200, batteryMilliVolts(1023, 4200));
   TEST_ASSERT_EQUAL_UINT32(0, batteryMilliVolts(0, 4200));
@@ -486,6 +512,8 @@ int main() {
   RUN_TEST(test_backoff);
   RUN_TEST(test_plan_sleep);
   RUN_TEST(test_url_valid);
+  RUN_TEST(test_percent_encode);
+  RUN_TEST(test_percent_encode_small_buffer);
   RUN_TEST(test_battery_mv);
   RUN_TEST(test_error_names);
   RUN_TEST(test_ipv4);

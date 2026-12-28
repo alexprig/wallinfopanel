@@ -15,6 +15,8 @@ void off();
 struct UpdateRequest {
   const char* url;
   const char* token;
+  const char* name;       // the panel's name, sent as X-Name
+  const char* ssid;       // sent as X-Ssid
   String etag;            // sent as If-None-Match when non-empty
   bool bootInit;
   uint32_t battMv;

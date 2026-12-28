@@ -100,6 +100,8 @@ namespace cycle
     net::UpdateRequest req;
     req.url = usingPending ? cfg.pendingUrl : cfg.url;
     req.token = cfg.token;
+    req.name = cfg.name;
+    req.ssid = cfg.ssid;
     req.etag = (!bootInit && storage::imageValid()) ? storage::imageEtag() : String();
     req.bootInit = bootInit;
     req.battMv = battMv;

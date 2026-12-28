@@ -15,7 +15,7 @@ public sealed class BoardService(PictureStore pictures, ParameterCatalog paramet
     {
         var now = time.GetUtcNow();
         var timeZone = device.ResolveTimeZone();
-        var values = parameters.Get(now, timeZone);
+        var values = parameters.Get(now, timeZone, device);
         var files = new Dictionary<string, byte[]>();
         foreach (var id in board.Components.OfType<ImageComponent>().Select(c => c.PictureId).Distinct())
             if (await pictures.ReadAsync(id, ct) is { } file) files[id] = file;

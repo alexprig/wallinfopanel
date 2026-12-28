@@ -254,6 +254,9 @@
 
   // ------------------------------------------------------------------ settings of the selected component
 
+  const charts = WalliCharts.create({ deviceId }); // of the parameters in the selected text; keeps its range
+  let selections = 0;                  // a new selection loads the history again
+
   let propsFor;                        // what the form shows: a component, null for none, undefined = build it
 
   function renderProps() {
@@ -262,8 +265,10 @@
       propsFor = c;
       props.replaceChildren(...(c ? buildProps(c) : [el('h2', { textContent: 'Nothing selected' }),
         el('p', { className: 'hint', textContent: 'Select something on the board to change it.' })]));
+      selections++;
       loadProblems();
     }
+    charts.update({ names: c?.type === 'text' ? WalliChartCore.chartsIn(c.text) : [], version: selections });
     if (!c) return;
     for (const input of props.querySelectorAll('[data-field]')) {
       const field = input.dataset.field, value = c[field];
@@ -345,7 +350,7 @@
       button('Duplicate', () => add(B.duplicate(c))),
       button('Delete', () => remove(components.indexOf(c)), 'btn-danger'));
     const own = c.type === 'image' ? pictureProps(c, button) : c.type === 'widget' ? widgetProps(c) : textProps(c);
-    return [...own, place, actions];
+    return [...own, place, actions, charts.node];
   }
 
   function textProps(c) {
@@ -616,7 +621,8 @@
       setStatus('error', `The board can't be opened: ${await problemText(res)}`);
       return;
     }
-    const { name } = await device.json();
+    const { name, intervalSeconds, lowBattMv } = await device.json();
+    charts.update({ intervalSeconds, lowBattMv });
     $('#title').textContent = `Board of ${name}`;
     document.title = `${name} · Board · WallInfoPanel Admin`;
     components = (await board.json()).components;

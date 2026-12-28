@@ -25,6 +25,12 @@ bool updateUrlValid(const char* url);  // "http://…", ≤ kMaxUrlLen, host pre
 // True if every character is visible ASCII (0x21…0x7E): no spaces, control or non-ASCII bytes.
 bool visibleAscii(const char* text);
 
+constexpr size_t kMaxEncodedLen = 3 * 32;   // a name or SSID (32 bytes) with every byte encoded
+
+// Percent-encodes everything but A-Z a-z 0-9 - . _ ~, for text in a request header. Text that doesn't
+// fit into `size` bytes (with the terminator) is cut, never in the middle of an escape.
+void percentEncode(const char* text, char* out, size_t size);
+
 // Sleep after a cycle: the interval on success, exponential backoff on failures
 // (300 s, 600 s, 1200 s, … capped by the interval, never below 180 s).
 uint32_t nextSleepSeconds(uint32_t intervalS, uint8_t consecutiveFailures);

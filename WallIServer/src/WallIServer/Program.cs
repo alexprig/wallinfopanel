@@ -16,8 +16,10 @@ builder.Services.AddOptions<WallIServerOptions>()
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<DeviceStore>();
+builder.Services.AddSingleton<HistoryStore>();
 builder.Services.AddSingleton<PictureStore>();
 builder.Services.AddSingleton<IParameterSource, ClockParameters>();
+builder.Services.AddSingleton<IParameterSource, BoardParameters>();
 builder.Services.AddSingleton<ParameterCatalog>();
 builder.Services.AddSingleton<WidgetCatalog>();
 builder.Services.AddSingleton<WidgetSettingsStore>();
