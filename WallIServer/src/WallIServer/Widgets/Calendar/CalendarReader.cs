@@ -19,6 +19,7 @@ internal static partial class CalendarReader
     private const int MaxTitleLength = 200, MaxEntriesPerEvent = 500, MaxEntries = 5000;
     /// <summary>Repeats to count from the first one until today: hourly for some 50 years.</summary>
     private const double MaxRepeats = 500_000;
+    private const double MaxPerDay = 24;
     /// <summary>Steps without a match after which the library gives up on a rule.</summary>
     private const int MaxSearch = 50_000;
     private static readonly TimeSpan MaxTime = TimeSpan.FromSeconds(20);
@@ -163,6 +164,7 @@ internal static partial class CalendarReader
         double days = e.DtStart is { } start ? Math.Max(1, (to - start.Value).TotalDays) : 1;
         double perDay = (rule.Frequency == FrequencyType.Hourly ? 24.0 : Math.Max(1, rule.ByHour.Count))
             * Math.Max(1, rule.ByMinute.Count) * Math.Max(1, rule.BySecond.Count);
+        if (perDay > MaxPerDay) return double.PositiveInfinity; // a rule can list all seconds of a year for one step
         return days * perDay + MaxSearch; // the search comes on top, for each rule
     });
 

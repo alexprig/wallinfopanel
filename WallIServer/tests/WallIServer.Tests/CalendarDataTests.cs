@@ -131,6 +131,21 @@ public class CalendarReaderTests
     public async Task EndlessRepeats_DoNotHang(string lines) => AssertOnlyGood(await Task.Run(() =>
         Read(Event("SUMMARY:Tick\n" + lines), Good), TestContext.Current.CancellationToken));
 
+    /// <summary>Every second of a year at once, and positions that never exist.</summary>
+    [Theory(Timeout = 20_000)]
+    [InlineData("YEARLY", 24, 60, "")]
+    [InlineData("YEARLY", 24, 60, ";BYSETPOS=-1")]
+    [InlineData("YEARLY", 24, 1, ";BYSETPOS=366")]
+    [InlineData("MONTHLY", 24, 1, ";BYSETPOS=366")]
+    public async Task HugeRules_DoNotHang(string frequency, int hours, int minutes, string more)
+    {
+        static string To(int count) => string.Join(',', Enumerable.Range(0, count));
+        var rule = $"FREQ={frequency};BYMONTHDAY={string.Join(',', Enumerable.Range(1, 31))};BYHOUR={To(hours)};BYMINUTE={To(minutes)};BYSECOND={To(minutes)}{more}";
+        var events = await Task.Run(() => Read(Event("SUMMARY:Huge\nDTSTART:20261121T000000Z\nRRULE:" + rule), Good), TestContext.Current.CancellationToken);
+        Assert.Contains(events, e => e.Title == "Good");
+        Assert.InRange(events.Count, 1, 501);
+    }
+
     [Fact(Timeout = 20_000)]
     public async Task ManyRulesThatNeverMatch_DoNotHang()
     {
