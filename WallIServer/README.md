@@ -4,7 +4,7 @@ Update server and setup page for the WallInfoPanel ESP8266 e-paper panel (792 ×
 
 - **Device endpoint** `GET /api/panel/{deviceId}`: draws the device's board and serves it as `gray2` (full image, the changed regions, or 304) plus parameter headers (`X-Interval`, a one-time `X-Next-Interval`, `X-Low-Batt-mV`, `X-Url`).
 - **Admin API** `/api/devices`, `/api/pictures`, `/api/parameters`: manage devices, their boards (texts, parameters, pictures and widgets) and the picture library, with PNG previews. Needs `X-Api-Key`.
-- **Widgets**: blocks on a board that fetch their own data: `weather` and `calendar` (today's and the next days' events of shared iCal links). [Weather data by Open-Meteo.com](https://open-meteo.com/) (free for non-commercial use); the coordinates of the chosen places, rounded to about 1 km, and the text of a place search are sent there. A calendar link can give access to a private calendar: it is kept in the board and never logged.
+- **Widgets**: blocks on a board that fetch their own data: `weather` and `calendar` (today's and the next days' events of shared iCal links). [Short manuals](../README.md#widgets). [Weather data by Open-Meteo.com](https://open-meteo.com/) (free for non-commercial use); the coordinates of the chosen places, rounded to about 1 km, and the text of a place search are sent there. A calendar link can give access to a private calendar: it is kept in the board and never logged.
 - **Setup page** `/setup/`: configures a panel over USB with Web Serial. Needs no admin key.
 - **Admin page** `/admin/`: device list with status (last seen, battery, Wi-Fi signal, firmware, last error), editable settings, add device, new token, delete, a preview of each board and the board editor. Asks for the admin key once per browser tab.
 - **Server info** `GET /api/server-info`: the server's private LAN IPv4 addresses and port (public; used by the setup page to suggest the update URL).
@@ -132,7 +132,7 @@ Open **`http://localhost:5080/admin/`** and enter the admin key (`WallIServer:Ad
 
 **Edit board** on a device card opens the editor. The server draws the preview, so it is exactly what the panel will show.
 
-- **Add** (left): click a text, box, parameter or picture to put it in the middle, or drag it onto the board. An image file dropped on the board is uploaded and placed.
+- **Add** (left): click a text, box, parameter, [widget](../README.md#widgets) or picture to put it in the middle, or drag it onto the board. An image file dropped on the board is uploaded and placed.
 - **Board** (middle): drag to move, drag the handles to resize. Arrow keys move by 1 px, with Shift by 8. Delete removes. The list below shows what lies on top; use it to reach something that is covered.
 - **Settings** (right): text with parameters such as `{date:dddd}`, size, alignment, colours and **Smooth edges** (nicer, but the panel flashes when that text changes; off for parameters added from the list); for pictures fit, rotation, dithering and **Fill the panel**.
 - **Save** (⌘S / Ctrl+S) stores the board; the panel shows it after its next update. **Undo** and **Redo** go back up to 100 steps.
