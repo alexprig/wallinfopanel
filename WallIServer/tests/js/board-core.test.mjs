@@ -6,6 +6,10 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const core = require('../../src/WallIServer/wwwroot/js/board-core.js');
 const box = { x: 100, y: 40, w: 80, h: 40, rotation: 0 };
+const clock = {
+  type: 'clock', name: 'Clock', defaultWidth: 296, defaultHeight: 248,
+  ownSettings: [{ name: 'style', kind: 'choice' }, { name: 'city', kind: 'place' }],
+};
 
 test('moveBox snaps to 8 px, or to whole pixels', () => {
   assert.deepEqual(core.moveBox(box, 7, 7, true), { x: 104, y: 48 });
@@ -69,6 +73,29 @@ test('new components are valid and centred where asked', () => {
   assert.equal(core.newBox({ x: 100, y: 100 }).text, '');
 });
 
+test('newWidget has the default size and no settings of its own', () => {
+  assert.deepEqual(core.newWidget(clock, { x: 396, y: 136 }),
+    { type: 'widget', x: 248, y: 16, w: 296, h: 248, widget: 'clock', background: 3, settings: {} });
+});
+
+test('newWidget stays on the panel wherever it is dropped', () => {
+  const at = (x, y) => { const c = core.newWidget(clock, { x, y }); return [c.x, c.y]; };
+  assert.deepEqual(at(0, 0), [0, 0]);
+  assert.deepEqual(at(792, 272), [496, 24]);
+  const huge = core.newWidget({ ...clock, defaultWidth: 1000, defaultHeight: 400 }, { x: 792, y: 272 });
+  assert.deepEqual([huge.x, huge.y, huge.w, huge.h], [0, 0, 1000, 400]);
+});
+
+test('duplicate is moved by 16 px and shares nothing with the original', () => {
+  const original = { ...core.newWidget(clock, { x: 396, y: 136 }), settings: { city: { name: 'Berlin' }, parts: ['a'] } };
+  const before = structuredClone(original);
+  const copy = core.duplicate(original);
+  assert.deepEqual(copy, { ...before, x: before.x + 16, y: before.y + 16 });
+  copy.settings.city.name = 'Rome';
+  copy.settings.parts.push('b');
+  assert.deepEqual(original, before);
+});
+
 test('reorder moves one place and stops at the ends', () => {
   assert.deepEqual(core.reorder(['a', 'b', 'c'], 0, 1), ['b', 'a', 'c']);
   assert.deepEqual(core.reorder(['a', 'b', 'c'], 2, 1), ['a', 'b', 'c']);
@@ -81,11 +108,24 @@ test('splitErrors sorts server errors by component', () => {
   assert.deepEqual(core.splitErrors({ 'components[0]': ['null'] }), { general: ['null'], byIndex: {} });
 });
 
+test('splitErrors keeps the path of a widget setting', () => {
+  assert.deepEqual(core.splitErrors({ 'components[2].settings.place': ['no such place'], 'components[2].w': ['too small'] }),
+    { general: [], byIndex: { 2: { 'settings.place': 'no such place', w: 'too small' } } });
+});
+
 test('describe names a component', () => {
   assert.equal(core.describe({ type: 'text', text: '{time}\nnow' }, {}), '{time} now');
   assert.equal(core.describe({ type: 'text', text: ' ' }, {}), 'Box');
   assert.equal(core.describe({ type: 'image', pictureId: 'p' }, { p: { name: 'cat.png' } }), 'cat.png');
   assert.equal(core.describe({ type: 'image', pictureId: 'x' }, {}), 'Missing picture');
+});
+
+test('describe names a widget, with its own place if it has one', () => {
+  const widget = (settings) => ({ type: 'widget', widget: 'clock', settings });
+  assert.equal(core.describe(widget({}), {}, { clock }), 'Clock');
+  assert.equal(core.describe(widget({ style: 'round', city: null }), {}, { clock }), 'Clock');
+  assert.equal(core.describe(widget({ city: { name: 'Berlin', latitude: 52.52, longitude: 13.41 } }), {}, { clock }), 'Clock · Berlin');
+  assert.equal(core.describe(widget({}), {}, {}), 'Unknown widget');
 });
 
 test('History undoes, redoes, and drops the redo branch after a new change', () => {
