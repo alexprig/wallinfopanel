@@ -176,6 +176,9 @@ All admin endpoints require the header `X-Api-Key: <WallIServer:AdminApiKey>`.
 | GET | `/api/pictures/{id}` | — | PNG |
 | DELETE | `/api/pictures/{id}` | — | 204. **409** while a board uses it |
 | GET | `/api/parameters` | `device` (optional id, for its time zone) | `[{name, type, value, defaultFormat}]` |
+| GET | `/api/widgets` | — | `[{type, name, defaultWidth, defaultHeight, credit, creditUrl, sharedSettings, ownSettings, shared}]`: the widgets, their settings (`{name, label, kind, default, options, hint}`; `kind` is `choice`, `flags` or `place`) and the current shared values |
+| PUT | `/api/widgets/{type}/settings` | JSON with the widget's shared settings; those left out get their defaults | all shared settings. 400 names the setting, 404 for an unknown widget |
+| GET | `/api/places` | `query` (2 … 100 characters) | `[{name, region, latitude, longitude}]` from the place search. 502 if it can't be reached |
 | GET | `/api/server-info` | — (**no key**, public) | `{addresses: string[], port: number}`: the server's private (RFC 1918) LAN IPv4 addresses and listening port. Never reports public/VPN addresses |
 
 ### 5.1 Server behaviour notes
@@ -206,5 +209,22 @@ Up to 50 components, drawn in order, the last on top. `x`, `y` −2000 … 2000;
 | | `fit` | `contain`, `cover`, `stretch` | `contain` |
 | | `rotation` | 0 … 359° clockwise, around the box centre | 0 |
 | | `dither` | true / false | true |
+| `widget` | `widget` | a widget from `/api/widgets`, e.g. `weather` | required |
+| | `background` | box level 0 … 3, or `null` for none | 3 |
+| | `settings` | the widget's own settings for this copy; those left out have their defaults | `{}` |
 
 **Parameters** in texts: `{name}` or `{name:format}`. Available: `time` (default `HH:mm`) and `date` (default `dd.MM.yyyy`), in the device's time zone, with .NET format strings and English names. An unknown parameter or unusable format shows `—`. A missing picture shows an empty frame. Picture pixels less than half opaque are left out; the others are drawn in their own colour.
+
+**Weather** (`weather`, 296 × 248 by default). A place is `null` or `{name, latitude, longitude}`.
+
+| Settings | Name | Values | Default |
+|----------|------|--------|---------|
+| shared | `place` | default place | `null` |
+| shared | `temperature` | `c`, `f` | `c` |
+| shared | `wind` | `kmh`, `ms`, `mph`, `kn` | `kmh` |
+| shared | `pressure` | `hpa`, `mmhg`, `inhg` | `hpa` |
+| shared | `refreshMinutes` | `"15"`, `"30"`, `"60"`, `"180"` (strings) | `"30"` |
+| own | `place` | `null` = the shared default | `null` |
+| own | `parts` | list of `now`, `details`, `hours`, `forecast`, at least one. Parts that don't fit are left out, the last one first | all |
+
+The server fetches the weather in the background for the places on the boards; a panel request never waits for it, and new weather doesn't wake the panel. The box says "Choose a place" without a place and "No data" without weather from the last 6 h. Weather older than two fetch intervals is marked "as of HH:mm" (time of the place).

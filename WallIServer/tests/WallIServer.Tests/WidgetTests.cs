@@ -223,7 +223,7 @@ public class WidgetTests : IDisposable
     [Fact]
     public async Task Widgets_AreListed_WithTheirSettings()
     {
-        var w = (await _admin.GetFromJsonAsync<JsonElement>("/api/widgets"))[0];
+        var w = await ListedFakeAsync();
         Assert.Equal("fake", w.GetProperty("type").GetString());
         Assert.Equal("Fake", w.GetProperty("name").GetString());
         Assert.Equal(120, w.GetProperty("defaultWidth").GetInt32());
@@ -235,8 +235,11 @@ public class WidgetTests : IDisposable
         Assert.Equal("mode", w.GetProperty("ownSettings")[0].GetProperty("name").GetString());
     }
 
-    private async Task<string> SharedAsync() =>
-        JsonSerializer.Serialize((await _admin.GetFromJsonAsync<JsonElement>("/api/widgets"))[0].GetProperty("shared"));
+    private async Task<JsonElement> ListedFakeAsync() =>
+        (await _admin.GetFromJsonAsync<JsonElement>("/api/widgets")).EnumerateArray()
+            .Single(w => w.GetProperty("type").GetString() == "fake");
+
+    private async Task<string> SharedAsync() => JsonSerializer.Serialize((await ListedFakeAsync()).GetProperty("shared"));
 
     private const string Defaults = """{"unit":"c","parts":["now","later"],"place":null}""";
     private string SettingsFile => Path.Combine(_app.DataDir, "widgets", "fake.json");

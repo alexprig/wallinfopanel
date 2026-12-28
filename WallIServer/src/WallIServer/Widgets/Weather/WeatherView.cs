@@ -43,7 +43,7 @@ public sealed record WeatherView(WeatherIcon Icon, string Temperature, string De
     }
 
     /// <summary>The time at the place. If the server doesn't know the time zone, the offset of the days is used.</summary>
-    private static DateTimeOffset LocalTime(WeatherData data, DateTimeOffset time) =>
+    public static DateTimeOffset LocalTime(WeatherData data, DateTimeOffset time) =>
         TimeZoneInfo.TryFindSystemTimeZoneById(data.TimeZone, out var zone)
             ? TimeZoneInfo.ConvertTime(time, zone)
             : time.ToOffset(data.Days.Count > 0 ? data.Days[0].Start.Offset : TimeSpan.Zero);

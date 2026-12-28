@@ -12,6 +12,8 @@ namespace WallIServer.Widgets.Weather;
 public sealed class WeatherCache(IWeatherSource source, DeviceStore devices, TimeProvider time,
     IHostApplicationLifetime lifetime, ILogger<WeatherCache> log)
 {
+    /// <summary>Weather older than this is not shown.</summary>
+    private static readonly TimeSpan ShownFor = TimeSpan.FromHours(6);
     private static readonly TimeSpan Pause = TimeSpan.FromMinutes(2);
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -31,7 +33,9 @@ public sealed class WeatherCache(IWeatherSource source, DeviceStore devices, Tim
     internal static string Key(Place place) =>
         $"{OpenMeteoClient.Coordinate(place.Latitude)}_{OpenMeteoClient.Coordinate(place.Longitude)}";
 
-    /// <summary>The stored weather, or null. Never fetches.</summary>
+    public static bool CanBeShown(WeatherData data, DateTimeOffset now) => now - data.FetchedAt <= ShownFor;
+
+    /// <summary>The stored weather of any age, or null. Never fetches.</summary>
     public async Task<WeatherData?> ReadAsync(Place place, CancellationToken ct)
     {
         var key = Key(place);
@@ -51,13 +55,13 @@ public sealed class WeatherCache(IWeatherSource source, DeviceStore devices, Tim
     }
 
     /// <summary>
-    /// The stored weather; with none, fetches it and waits that long. Null when there is still none.
-    /// Giving up doesn't stop the fetch.
+    /// The stored weather; with none that can be shown, fetches it and waits that long. What is stored then,
+    /// old or null, when that didn't help. Giving up doesn't stop the fetch.
     /// </summary>
     public async Task<WeatherData?> ReadOrFetchAsync(Place place, TimeSpan wait, CancellationToken ct)
     {
-        if (await ReadAsync(place, ct) is { } stored) return stored;
-        try { await FetchAsync(place, TimeSpan.MaxValue).WaitAsync(wait, ct); }
+        if (await ReadAsync(place, ct) is { } stored && CanBeShown(stored, time.GetUtcNow())) return stored;
+        try { await FetchAsync(place, ShownFor).WaitAsync(wait, ct); }
         catch (TimeoutException) { }
         return await ReadAsync(place, ct);
     }

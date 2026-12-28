@@ -24,6 +24,7 @@ builder.Services.AddSingleton<BoardService>();
 builder.Services.AddHttpClient(OpenMeteoClient.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddSingleton<IWeatherSource, OpenMeteoClient>();
 builder.Services.AddSingleton<WeatherCache>();
+builder.Services.AddSingleton<IWidget, WeatherWidget>();
 builder.Services.AddHostedService<WeatherRefresher>();
 builder.Services.AddSingleton<AdminApiKeyFilter>();
 builder.Services.AddProblemDetails();

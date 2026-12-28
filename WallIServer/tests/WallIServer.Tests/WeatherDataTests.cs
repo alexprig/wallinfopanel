@@ -171,21 +171,6 @@ public class OpenMeteoClientTests
         Assert.Empty(await Client(Answers("""{"generationtime_ms":0.5}""")).SearchAsync("Nowhere", default));
 }
 
-/// <summary>A widget of the weather type with its settings and no drawing.</summary>
-internal sealed class StubWeatherWidget : IWidget
-{
-    public string Type => WeatherSettings.Type;
-    public string Name => "Weather";
-    public int DefaultWidth => 296;
-    public int DefaultHeight => 248;
-    public string? Credit => null;
-    public string? CreditUrl => null;
-    public IReadOnlyList<WidgetSetting> SharedSettings => WeatherSettings.Shared;
-    public IReadOnlyList<WidgetSetting> OwnSettings => WeatherSettings.Own;
-    public Task<WidgetDrawing> PrepareAsync(WidgetContext context, CancellationToken ct) =>
-        Task.FromResult<WidgetDrawing>((_, _) => { });
-}
-
 public class WeatherDataTests : IDisposable
 {
     private static readonly Place Berlin = new("Berlin", 52.52, 13.41);
@@ -200,7 +185,6 @@ public class WeatherDataTests : IDisposable
     {
         ConfigureServices = services =>
         {
-            services.AddSingleton<IWidget, StubWeatherWidget>();
             services.AddSingleton<ILoggerProvider>(_log);
         },
     };
@@ -380,7 +364,7 @@ public class WeatherDataTests : IDisposable
     private static JsonNode Node(Place place) => JsonSerializer.SerializeToNode(place, JsonSerializerOptions.Web)!;
 
     private async Task SetSharedAsync(Place? place, string refreshMinutes = "30") =>
-        await _app.Services.GetRequiredService<WidgetSettingsStore>().SaveAsync(new StubWeatherWidget(),
+        await _app.Services.GetRequiredService<WidgetSettingsStore>().SaveAsync(_app.Services.GetRequiredService<WidgetCatalog>().Find(WeatherSettings.Type)!,
             new JsonObject { ["place"] = place is null ? null : Node(place), ["refreshMinutes"] = refreshMinutes });
 
     private async Task BoardAsync(string id, params BoardComponent[] components)
