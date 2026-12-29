@@ -184,7 +184,7 @@ All admin endpoints require the header `X-Api-Key: <WallIServer:AdminApiKey>`.
 | GET | `/api/pictures/{id}` | — | PNG |
 | DELETE | `/api/pictures/{id}` | — | 204. **409** while a board uses it |
 | GET | `/api/parameters` | `device` (optional id, for its time zone and its `board.*` values) | `[{name, type, value, defaultFormat}]`; `type` is `time`, `date`, `dateTime`, `number` or `text` |
-| GET | `/api/widgets` | — | `[{type, name, defaultWidth, defaultHeight, credit, creditUrl, sharedSettings, ownSettings, shared}]`: the widgets, their settings (`{name, label, kind, default, options, hint}`; `kind` is `choice`, `flags`, `place`, `toggle` or `links`) and the current shared values |
+| GET | `/api/widgets` | — | `[{type, name, defaultWidth, defaultHeight, credit, creditUrl, sharedSettings, ownSettings, shared}]`: the widgets, their settings (`{name, label, kind, default, options, hint}`; `kind` is `choice`, `flags`, `place`, `toggle`, `links`, `number` or `parameter`) and the current shared values |
 | PUT | `/api/widgets/{type}/settings` | JSON with the widget's shared settings; those left out get their defaults | all shared settings. 400 names the setting, 404 for an unknown widget |
 | POST | `/api/widgets/{type}/problems` | JSON with the own settings of a copy | `[{setting, index, message}]`: entries that can't be loaded, such as calendar links, and why. May take up to 5 s. 400 and 404 as above |
 | GET | `/api/places` | `query` (2 … 100 characters) | `[{name, region, latitude, longitude}]` from the place search. 400 for a query outside 2 … 100 characters, 502 if the search can't be reached |
@@ -263,3 +263,14 @@ The server fetches the weather in the background for the places on the boards; a
 Everything is drawn in black and white, the titles of passed events dithered, so changes use the fast refresh (on a white or black `background`).
 
 The server fetches the calendars on the boards every 15 minutes in the background; a panel request never waits for it. The box says "Choose a calendar" without a link and "No data" without a copy from the last 24 h; if only some of several calendars lack one, the header says "1 calendar missing". An event that is in several calendars is shown once. Times in a time zone the server doesn't know are read as local. Damaged events and those repeating extremely often (such as every second or minute) are left out, and so are characters the font lacks, such as emoji.
+
+**Antenna signal strength** (`signal`, 64 × 64 by default). A numeric parameter as a symbol that is filled in steps. No shared settings.
+
+| Settings | Name | Values | Default |
+|----------|------|--------|---------|
+| own | `value` | name of a parameter, ≤ 64 characters | `"board.signal"` |
+| own | `min`, `max` | numbers from −10⁹ to 10⁹. `min` above `max` turns the scale around | `-90`, `-50` |
+| own | `type` | `vertical` (a dot and 3 arcs), `horizontal` (5 bars) | `vertical` |
+| own | `foreground` | `"0"` (black) … `"3"` (white) (strings) | `"0"` |
+
+Nothing is filled at `min` or below, everything at `max` or above; in between it rounds up. The other parts are outlines. A line through the symbol means that there is no value: never reported, unknown or not a number. "Min = max" is shown when the two are equal. There are no soft edges, so black and white changes use the fast refresh.

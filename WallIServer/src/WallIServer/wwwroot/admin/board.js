@@ -405,6 +405,7 @@
       ...WalliWidgets.settingInputs(widget.ownSettings, c.settings, {
         errors: settingErrors(),
         emptyPlace: defaultPlace ? `Default (${defaultPlace.name})` : 'Default (no place chosen)',
+        parameters,
         onChange: (name, value) => { c.settings[name] = value; changed(); },
       }),
       background(c),

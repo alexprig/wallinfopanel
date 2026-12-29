@@ -12,12 +12,13 @@
   /**
    * One node per setting. A value that is missing in `values` shows as the setting's default.
    * Options: errors ({ name: message }), onChange(name, value) after every change, and emptyPlace:
-   * what is used while no place is set. With it, a place also gets a "Use default" button.
+   * what is used while no place is set. With it, a place also gets a "Use default" button. `parameters`
+   * is the server's list of parameters (/api/parameters), to choose from.
    */
-  function settingInputs(settings, values, { errors = {}, onChange, emptyPlace }) {
+  function settingInputs(settings, values, { errors = {}, onChange, emptyPlace, parameters = [] }) {
     const nodes = settings.map((setting) => {
       const value = setting.name in values ? values[setting.name] : setting.default;
-      const node = KINDS[setting.kind](setting, value, (next) => onChange(setting.name, next), emptyPlace);
+      const node = KINDS[setting.kind](setting, value, (next) => onChange(setting.name, next), { emptyPlace, parameters });
       node.dataset.setting = setting.name;
       const error = el('small', { className: 'err' });
       error.dataset.slot = 'error';    // a failed search has the class err too
@@ -52,7 +53,7 @@
 
   // ------------------------------------------------------------------ kinds of settings
 
-  const KINDS = { choice: choiceInput, flags: flagsInput, place: placeInput, toggle: toggleInput, links: linksInput };
+  const KINDS = { choice: choiceInput, flags: flagsInput, place: placeInput, toggle: toggleInput, links: linksInput, number: numberInput, parameter: parameterInput };
 
   function choiceInput(setting, value, change) {
     const select = el('select', { id: newId() },
@@ -81,6 +82,27 @@
     const box = el('input', { type: 'checkbox', checked: value });
     box.addEventListener('change', () => change(box.checked));
     return el('div', { className: 'field' }, el('label', { className: 'check' }, box, setting.label));
+  }
+
+  /** Reports every number while it is typed. What isn't one, such as "-", is ignored and replaced on leaving. */
+  function numberInput(setting, value, change) {
+    const input = el('input', { type: 'number', id: newId(), step: 'any', value });
+    let last = value;
+    input.addEventListener('input', () => {
+      if (input.value === '' || !Number.isFinite(Number(input.value)) || Number(input.value) === last) return;
+      last = Number(input.value);
+      change(last);
+    });
+    input.addEventListener('change', () => { input.value = last; });
+    return el('div', { className: 'field' }, el('label', { htmlFor: input.id, textContent: setting.label }), input);
+  }
+
+  /** A choice of the numeric parameters, with their latest values. One that is gone stays chosen. */
+  function parameterInput(setting, value, change, { parameters }) {
+    const options = parameters.filter((p) => p.type === 'number').map((p) => ({ value: p.name, label: `${p.name} (${p.value})` }));
+    const known = options.find((o) => o.value.toLowerCase() === value.toLowerCase()); // names ignore case
+    if (!known) options.push({ value, label: `${value} (unknown)` });
+    return choiceInput({ ...setting, options }, known?.value ?? value, change);
   }
 
   /**
@@ -138,7 +160,7 @@
     return node;
   }
 
-  function placeInput(setting, value, change, emptyPlace) {
+  function placeInput(setting, value, change, { emptyPlace }) {
     const current = el('span', { className: 'place-name', id: newId() });
     const useDefault = el('button', { type: 'button', className: 'btn btn-small', textContent: 'Use default' });
     const search = el('input', { type: 'text', id: newId(), maxLength: MAX_QUERY, placeholder: 'Search for a city', autocomplete: 'off', spellcheck: false });

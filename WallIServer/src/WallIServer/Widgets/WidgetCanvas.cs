@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using SkiaSharp;
 using WallIServer.Boards;
+using WallIServer.Imaging;
 
 namespace WallIServer.Widgets;
 
@@ -12,14 +13,21 @@ internal static class WidgetCanvas
     public static readonly SKColor DarkGrey = new(85, 85, 85);
     public static readonly SKColor LightGrey = new(170, 170, 170);
 
+    /// <summary>The grey of a level, 0 (black) to 3 (white).</summary>
+    public static SKColor Grey(int level)
+    {
+        byte grey = Gray2.LevelToGrey[level];
+        return new SKColor(grey, grey, grey);
+    }
+
     /// <summary>Height of digits and capitals, as a share of the font size.</summary>
     public const float CapHeight = 0.714f;
 
     /// <summary>One line in the middle of the box, instead of the content.</summary>
-    public static void Message(SKCanvas canvas, SKRect box, string message, bool sharp = false)
+    public static void Message(SKCanvas canvas, SKRect box, string message, bool sharp = false, SKColor? color = null)
     {
         float size = Math.Min(15, box.Height * 0.7f);
-        Text(canvas, message, box.MidX, box.MidY + size * CapHeight / 2, size, Black,
+        Text(canvas, message, box.MidX, box.MidY + size * CapHeight / 2, size, color ?? Black,
             align: SKTextAlign.Center, maxWidth: box.Width * 0.9f, sharp: sharp);
     }
 

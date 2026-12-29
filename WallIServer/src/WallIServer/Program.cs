@@ -5,6 +5,7 @@ using WallIServer.Security;
 using WallIServer.Storage;
 using WallIServer.Widgets;
 using WallIServer.Widgets.Calendar;
+using WallIServer.Widgets.Signal;
 using WallIServer.Widgets.Weather;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -38,6 +39,7 @@ builder.Services.AddSingleton<ICalendarSource, CalendarClient>();
 builder.Services.AddSingleton<CalendarCache>();
 builder.Services.AddSingleton<IWidget, CalendarWidget>();
 builder.Services.AddHostedService<CalendarRefresher>();
+builder.Services.AddSingleton<IWidget, SignalWidget>();
 builder.Services.AddSingleton<AdminApiKeyFilter>();
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();

@@ -1,13 +1,14 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using WallIServer.Boards;
 using WallIServer.Security;
 
 namespace WallIServer.Widgets;
 
 [JsonConverter(typeof(CamelCaseEnumConverter<SettingKind>))]
-public enum SettingKind { Choice, Flags, Place, Toggle, Links }
+public enum SettingKind { Choice, Flags, Place, Toggle, Links, Number, Parameter }
 
 public sealed record SettingOption(string Value, string Label);
 
@@ -15,12 +16,18 @@ public sealed record SettingOption(string Value, string Label);
 public sealed record Place(string Name, double Latitude, double Longitude);
 
 /// <summary>One setting of a widget, described as data so the editor can build its form.</summary>
-public sealed record WidgetSetting(string Name, string Label, SettingKind Kind, JsonNode? Default,
+public sealed partial record WidgetSetting(string Name, string Label, SettingKind Kind, JsonNode? Default,
     IReadOnlyList<SettingOption>? Options = null, string? Hint = null)
 {
     public const int MaxPlaceNameLength = 100;
     public const int MaxLinkLength = 1000;
     public const int MaxLinks = 10;
+    public const double MaxNumber = 1e9;
+    public const int MaxParameterLength = 64;
+
+    /// <summary>A name as in a placeholder. Whether there is such a parameter is up to the widget.</summary>
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_.]*\z")]
+    private static partial Regex ParameterName();
 
     /// <summary>What is wrong with a value, or null when it is valid.</summary>
     public string? Error(JsonNode? value) => IsValid(value) ? null : Kind switch
@@ -32,6 +39,8 @@ public sealed record WidgetSetting(string Name, string Label, SettingKind Kind, 
         SettingKind.Toggle => $"{Name} must be true or false.",
         SettingKind.Links =>
             $"{Name} must list at most {MaxLinks} addresses that start with https://, http:// or webcal://, each with at most {MaxLinkLength} characters.",
+        SettingKind.Number => $"{Name} must be a number from -1000000000 to 1000000000.",
+        SettingKind.Parameter => $"{Name} must be the name of a parameter, at most {MaxParameterLength} characters.",
         _ => throw new InvalidOperationException($"Unknown setting kind {Kind}."),
     };
 
@@ -49,6 +58,9 @@ public sealed record WidgetSetting(string Name, string Label, SettingKind Kind, 
                 SettingKind.Links => json.ValueKind == JsonValueKind.Array && json.GetArrayLength() <= MaxLinks
                     ? json.EnumerateArray().All(IsLink)
                     : IsLink(json), // a single one needs no list
+                SettingKind.Number => json.ValueKind == JsonValueKind.Number && Math.Abs(json.GetDouble()) <= MaxNumber,
+                SettingKind.Parameter => json.ValueKind == JsonValueKind.String && json.GetString()!.Length <= MaxParameterLength
+                    && ParameterName().IsMatch(json.GetString()!),
                 _ => false,
             };
         }

@@ -43,16 +43,17 @@ The panel reports facts about itself with every request. Put them in any text on
 
 ## Widgets
 
-Widgets are ready-made blocks for a board that fetch their own data.
+Widgets are ready-made blocks for a board.
 
 | Widget | Shows |
 |--------|-------|
 | [Weather](#weather) | Current weather, details, the next 12 hours and a 4-day forecast for a place |
 | [Calendar](#calendar) | Today's events with the next one highlighted, and the next days, from shared calendars |
+| [Antenna signal strength](#antenna-signal-strength) | The Wi-Fi signal, or another number, as a Wi-Fi fan or 5 bars |
 
 **To add one:** open the admin page at `/admin/`, click **Edit board** on a device, then click the widget under **Widgets** or drag it onto the board. Select it to change its settings on the right, and **Save**. The panel shows it after its next update. A board can hold several copies, each with its own settings.
 
-The server fetches the data in the background, so the panel never waits for it.
+The server fetches weather and calendars in the background, so the panel never waits for it.
 
 ### Weather
 
@@ -98,3 +99,18 @@ The server fetches the data in the background, so the panel never waits for it.
 - Changes in a calendar take up to 15 minutes to reach the server, or longer if the provider updates its iCal address slowly.
 - Emoji, and scripts the font lacks such as Hebrew, are left out of titles.
 - **Keep secret addresses secret:** anyone who has one can read the calendar. The server stores it with the board and never logs it.
+
+### Antenna signal strength
+
+<img src="docs/images/widget-signal.png" width="152" alt="Antenna signal strength widget as a Wi-Fi fan and as 5 bars">
+
+| Setting | What it does |
+|---------|--------------|
+| Value | The parameter to show, such as `board.signal` or `board.battery` |
+| Min value, Max value | Where the symbol is empty and where it is full. Both can be negative. Min above max turns the scale around |
+| Type | Vertical: a Wi-Fi fan with 4 steps. Horizontal: 5 bars, like on a phone |
+| Foreground, Background | Black and white change without flashing, greys don't |
+
+- **A line through the symbol:** the panel hasn't reported this value.
+- It is only redrawn when a step changes, so it costs less battery than the signal as text.
+- Make it at least 32 px wide and high; below that, empty and filled parts look alike.

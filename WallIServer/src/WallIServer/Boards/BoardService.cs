@@ -22,7 +22,7 @@ public sealed class BoardService(PictureStore pictures, ParameterCatalog paramet
 
         // All at once: several widgets waiting for new data take one wait, not one each.
         var prepared = await Task.WhenAll(board.Components.Select(c => c is WidgetComponent w
-            ? PrepareAsync(w, now, timeZone, mayWait, ct)
+            ? PrepareAsync(w, now, timeZone, mayWait, values, ct)
             : Task.FromResult<PreparedWidget?>(null)));
         var drawings = new Dictionary<int, WidgetDrawing>();
         for (int i = 0; i < prepared.Length; i++)
@@ -34,7 +34,8 @@ public sealed class BoardService(PictureStore pictures, ParameterCatalog paramet
     }
 
     /// <summary>One widget ready to draw, or null when it is unknown or fails. Either is logged.</summary>
-    private async Task<PreparedWidget?> PrepareAsync(WidgetComponent c, DateTimeOffset now, TimeZoneInfo timeZone, bool mayWait, CancellationToken ct)
+    private async Task<PreparedWidget?> PrepareAsync(WidgetComponent c, DateTimeOffset now, TimeZoneInfo timeZone, bool mayWait,
+        IReadOnlyDictionary<string, Parameter> values, CancellationToken ct)
     {
         if (widgets.Find(c.Widget) is not { } widget)
         {
@@ -44,7 +45,7 @@ public sealed class BoardService(PictureStore pictures, ParameterCatalog paramet
         try
         {
             var context = new WidgetContext(await widgetSettings.LoadAsync(widget, ct),
-                WidgetCatalog.WithDefaults(widget.OwnSettings, c.Settings), now, timeZone, mayWait);
+                WidgetCatalog.WithDefaults(widget.OwnSettings, c.Settings), now, timeZone, mayWait, values);
             var prepared = await widget.PrepareAsync(context, ct);
             return prepared with { Draw = (canvas, box) =>
             {

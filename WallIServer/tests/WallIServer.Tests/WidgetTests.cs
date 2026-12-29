@@ -417,4 +417,29 @@ public class WidgetTests : IDisposable
     [InlineData(11, false)]
     public void Links_AreLimited(int count, bool valid) => Assert.Equal(valid, new WidgetSetting("l", "L", SettingKind.Links, new JsonArray())
         .Error(new JsonArray([.. Enumerable.Repeat("https://example.test/", count).Select(l => (JsonNode)l)])) is null);
+
+    [Theory]
+    [InlineData("-90", true)]
+    [InlineData("0", true)]
+    [InlineData("3.25", true)]
+    [InlineData("1e9", true)]
+    [InlineData("1.1e9", false)]
+    [InlineData("1e999", false)]
+    [InlineData("\"5\"", false)]
+    [InlineData("null", false)]
+    [InlineData("[1]", false)]
+    public void Number_IsANumberWithinTheLimits(string json, bool valid) =>
+        Assert.Equal(valid, new WidgetSetting("n", "N", SettingKind.Number, 0).Error(JsonNode.Parse(json)) is null);
+
+    [Theory]
+    [InlineData("\"board.signal\"", true)]
+    [InlineData("\"not.there\"", true)] // it may come back; the widget shows that it has no value
+    [InlineData("\"\"", false)]
+    [InlineData("\"{time}\"", false)]
+    [InlineData("\"a b\"", false)]
+    [InlineData("\"time\\n\"", false)]
+    [InlineData("null", false)]
+    [InlineData("1", false)]
+    public void Parameter_IsAName(string json, bool valid) =>
+        Assert.Equal(valid, new WidgetSetting("p", "P", SettingKind.Parameter, "time").Error(JsonNode.Parse(json)) is null);
 }

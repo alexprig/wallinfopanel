@@ -1,15 +1,18 @@
 using System.Text.Json.Nodes;
 using SkiaSharp;
+using WallIServer.Boards;
 
 namespace WallIServer.Widgets;
 
 /// <summary>Draws a prepared widget into its box. The canvas is already clipped to the box.</summary>
 public delegate void WidgetDrawing(SKCanvas canvas, SKRect box);
 
-/// <summary>What a widget draws from: its settings (defaults filled in) and the time.</summary>
+/// <summary>What a widget draws from: its settings (defaults filled in), the time and the parameters.</summary>
 /// <param name="TimeZone">The panel's time zone.</param>
 /// <param name="MayWait">True for the editor, false for the panel: then nothing slow may be waited for.</param>
-public sealed record WidgetContext(JsonObject Shared, JsonObject Own, DateTimeOffset Now, TimeZoneInfo TimeZone, bool MayWait);
+/// <param name="Parameters">The current parameters by name, those of the panel included.</param>
+public sealed record WidgetContext(JsonObject Shared, JsonObject Own, DateTimeOffset Now, TimeZoneInfo TimeZone, bool MayWait,
+    IReadOnlyDictionary<string, Parameter> Parameters);
 
 /// <summary>A widget that is ready to be drawn.</summary>
 /// <param name="NextChange">When the panel should wake up to show it anew, or null when it needn't.</param>
