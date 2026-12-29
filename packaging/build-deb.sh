@@ -20,7 +20,9 @@ root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 app=$root/usr/lib/walliserver
 
-dotnet publish "$repo/WallIServer/src/WallIServer" -c Release -r "$rid" --self-contained -o "$app" --artifacts-path "$repo/dist/obj-$arch" -p:DebugType=none
+# From WallIServer/, where global.json picks the SDK version.
+(cd "$repo/WallIServer" && dotnet publish src/WallIServer -c Release -r "$rid" --self-contained -o "$app" \
+  --artifacts-path "$repo/dist/obj-$arch" -p:DebugType=none)
 rm -rf "$app/appsettings.Development.json" "$app/wwwroot/firmware"
 if [[ -e $app/data ]]; then
   echo "The publish output contains local data" >&2
