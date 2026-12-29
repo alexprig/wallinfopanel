@@ -1,0 +1,45 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+  adduser --system --group --quiet --home /var/lib/walliserver --no-create-home walliserver
+  install -d -m 0750 -o walliserver -g walliserver /var/lib/walliserver
+  install -d -m 0750 -o root -g walliserver /etc/walliserver
+
+  # The settings are made once; upgrades never touch them.
+  env=/etc/walliserver/walliserver.env
+  created=
+  if [ ! -e "$env" ]; then
+    password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+    (umask 077 && sed "s/@ADMIN_PASSWORD@/$password/" /usr/share/walliserver/walliserver.env > "$env.new")
+    chown root:walliserver "$env.new"
+    chmod 0640 "$env.new"
+    mv "$env.new" "$env"
+    created=1
+  fi
+
+  deb-systemd-helper unmask walliserver.service > /dev/null || true
+  if deb-systemd-helper --quiet was-enabled walliserver.service; then
+    deb-systemd-helper enable walliserver.service > /dev/null || true
+  else
+    deb-systemd-helper update-state walliserver.service > /dev/null || true
+  fi
+  if [ -d /run/systemd/system ]; then
+    systemctl --system daemon-reload > /dev/null || true
+    deb-systemd-invoke restart walliserver.service > /dev/null || true
+  fi
+
+  if [ -n "$created" ]; then
+    cat << 'MESSAGE'
+
+WallIServer is installed: http://localhost:5080/admin/
+
+  Admin password:  sudo cat /etc/walliserver/walliserver.env
+  Panels can't reach the server yet. Set WALLISERVER_ADDRESS=0.0.0.0 in that
+  file, then:      sudo systemctl restart walliserver
+  From another computer, open the pages through:
+                   ssh -L 5080:localhost:5080 <user>@<this machine>
+
+MESSAGE
+  fi
+fi
