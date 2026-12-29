@@ -8,6 +8,8 @@ Firmware for the WallInfoPanel. It runs on a NodeMCU V3 (ESP8266) and drives a W
 
 ## Build, flash, test
 
+To only install the firmware, use the button on the server's [setup page](../WallIServer/README.md#set-up-a-panel-setup-page); it needs no tools. To build it:
+
 Open **this folder** in VS Code with the PlatformIO IDE extension, or use the CLI:
 
 ```bash

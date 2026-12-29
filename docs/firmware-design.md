@@ -24,7 +24,7 @@
 | JSON (config + serial protocol) | `bblanchon/ArduinoJson` | ^7.4.3 |
 | Wi-Fi, HTTP client, LittleFS, deep sleep, RTC memory | built into the ESP8266 core | — |
 | Unit tests | Unity, `native` environment on the host | — |
-| Setup page | Plain HTML + JavaScript, Web Serial API (optional later: esptool-js for flashing from the browser) | — |
+| Setup page | Plain HTML + JavaScript, Web Serial API; esptool-js installs the firmware from the browser | — |
 | Optional | `olikraus/U8g2_for_Adafruit_GFX` if on-device screens need Unicode fonts | — |
 
 ---
