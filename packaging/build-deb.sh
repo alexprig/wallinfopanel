@@ -20,8 +20,9 @@ root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 app=$root/usr/lib/walliserver
 
-# From WallIServer/, where global.json picks the SDK version.
-(cd "$repo/WallIServer" && dotnet publish src/WallIServer -c Release -r "$rid" --self-contained -o "$app" \
+# From WallIServer/, where global.json picks the SDK version. MSBuild would take a VERSION in the environment,
+# as in CI, for the version of the project, and fail on one like 0.0.0~ci1 without saying why.
+(cd "$repo/WallIServer" && env -u VERSION dotnet publish src/WallIServer -c Release -r "$rid" --self-contained -o "$app" \
   --artifacts-path "$repo/dist/obj-$arch" -p:DebugType=none)
 rm -rf "$app/appsettings.Development.json" "$app/wwwroot/firmware"
 if [[ -e $app/data ]]; then
