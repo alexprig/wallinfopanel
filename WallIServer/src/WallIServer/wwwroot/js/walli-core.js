@@ -57,13 +57,39 @@
     return nowMs - Date.parse(lastSeenIso) > allowedS * 1000;
   }
 
-  /** First LAN address reported by the server; else the page host unless it is a loopback name. */
+  const isLoopback = (h) => h === 'localhost' || h === '::1' || h === '[::1]' || h.startsWith('127.');
+
+  /** The server accepts only its own machine, yet the page was opened through another address. */
+  const isBehindProxy = (info, locationHostname) => !!(info && info.localOnly) && !isLoopback(locationHostname);
+
+  /**
+   * First LAN address reported by the server (none when only its own machine can connect); else the
+   * page host unless it is a loopback name.
+   */
   function defaultAddress(info, locationHostname) {
     const first = info && Array.isArray(info.addresses) ? info.addresses[0] : undefined;
     if (first) return first;
     const h = String(locationHostname ?? '').trim();
-    if (!h || h === 'localhost' || h === '::1' || h === '[::1]' || h.startsWith('127.')) return '';
-    return h;
+    return !h || isLoopback(h) ? '' : h;
+  }
+
+  /**
+   * The port reported by the server, because an SSH tunnel may have another one; else, or behind a
+   * reverse proxy, the one the page was opened with. Panels speak plain HTTP, so an HTTPS port is no use.
+   */
+  function defaultPort(info, { hostname, port, protocol }) {
+    if (info && info.port && !isBehindProxy(info, hostname)) return info.port;
+    return protocol === 'https:' ? 80 : Number(port) || 80;
+  }
+
+  /**
+   * The command that makes this server available as http://localhost:5080 on the user's computer, where the
+   * browser allows Web Serial. It leads to the address the page was opened with, because the server may
+   * listen on that one only.
+   */
+  function tunnelCommand(locationHostname, locationPort) {
+    const sshHost = locationHostname.replace(/^\[(.*)\]$/, '$1'); // IPv6: brackets in -L, none after user@
+    return `ssh -L 5080:${locationHostname}:${locationPort || 80} user@${sshHost}`;
   }
 
   /** 'never', 'just now', 'N min ago', 'N h ago', 'N d ago'. */
@@ -97,7 +123,7 @@
   }
 
   return {
-    isValidDeviceId, buildUpdateUrl, parseUpdateUrl, storedUrlWarning, isStale, defaultAddress,
-    relativeTime, describeRefresh,
+    isValidDeviceId, buildUpdateUrl, parseUpdateUrl, storedUrlWarning, isStale, defaultAddress, defaultPort, isBehindProxy,
+    tunnelCommand, relativeTime, describeRefresh,
   };
 });

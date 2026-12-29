@@ -80,6 +80,11 @@ h3 { margin: 0 0 8px; }
   margin: 16px 24px 0; padding: 10px 14px; border-radius: var(--radius); border: 1px solid transparent;
 }
 .banner-error, .status-error { background: var(--err-bg); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
+.banner p { margin: 6px 0; }
+.command {
+  margin: 6px 0; padding: 8px 10px; border-radius: 7px; overflow-x: auto; user-select: all;
+  background: var(--log-bg); color: var(--log-text); font: 13px/1.45 var(--mono);
+}
 .status-info { background: var(--info-bg); }
 .status-ok { background: var(--ok-bg); color: var(--ok); }
 .status-warn { background: var(--warn-bg); color: var(--warn); }
@@ -147,6 +152,7 @@ input::placeholder { color: color-mix(in srgb, var(--muted) 75%, transparent); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .btn-danger { color: var(--danger); }
+dialog p { margin: 8px 0; }
 dialog .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn-ghost { background: transparent; }
 .btn-small { padding: 5px 10px; font-size: 13px; }
@@ -193,3 +199,11 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
 .url-line output.bad { color: var(--danger); font-family: inherit; }
 fieldset .banner-warn { margin: 8px 0 0; background: var(--warn-bg); color: var(--warn);
   border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+
+/* Firmware installation */
+.fw-card { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.fw-card p { margin: 2px 0 0; }
+.fw-progress[hidden] { display: none; }
+.fw-progress { flex: 1 0 100%; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.fw-progress progress { flex: 1; height: 10px; accent-color: var(--accent); }
+.fw-progress span { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }

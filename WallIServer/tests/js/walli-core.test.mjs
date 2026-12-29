@@ -128,3 +128,31 @@ test('describeRefresh says how the panel redraws, and why it is a full refresh',
   assert.equal(core.describeRefresh({}), '—');
   assert.equal(core.describeRefresh(null), '—');
 });
+
+test('a server for its own machine only: no address, unless the page came through a reverse proxy', () => {
+  const info = { addresses: [], port: 5080, localOnly: true };
+  assert.equal(core.defaultAddress(info, 'localhost'), '');
+  assert.equal(core.isBehindProxy(info, 'localhost'), false);
+  assert.equal(core.defaultAddress(info, 'panel.lan'), 'panel.lan');
+  assert.equal(core.isBehindProxy(info, 'panel.lan'), true);
+  assert.equal(core.isBehindProxy({ ...info, localOnly: false }, 'panel.lan'), false);
+  assert.equal(core.isBehindProxy(null, 'panel.lan'), false);
+});
+
+test('defaultPort is the server\'s own; the one in the page address when that is unknown or belongs to a proxy', () => {
+  const at = (hostname, port, protocol = 'http:') => ({ hostname, port, protocol });
+  const info = { addresses: ['192.168.1.112'], port: 5092, localOnly: false };
+  assert.equal(core.defaultPort(info, at('localhost', '5080')), 5092); // through the SSH tunnel
+  assert.equal(core.defaultPort(null, at('192.168.1.112', '5091')), 5091);
+  assert.equal(core.defaultPort({}, at('nas', '')), 80);
+  assert.equal(core.defaultPort({ port: 5080, localOnly: true }, at('panel.lan', '8080')), 8080);
+  assert.equal(core.defaultPort({ port: 5080, localOnly: true }, at('localhost', '5080')), 5080);
+  assert.equal(core.defaultPort(null, at('panel.lan', '8443', 'https:')), 80); // panels speak plain HTTP only
+});
+
+test('tunnelCommand leads to the address the page was opened with, from a local port that needs no root', () => {
+  assert.equal(core.tunnelCommand('192.168.1.5', 5080), 'ssh -L 5080:192.168.1.5:5080 user@192.168.1.5');
+  assert.equal(core.tunnelCommand('nas', 80), 'ssh -L 5080:nas:80 user@nas');
+  assert.equal(core.tunnelCommand('nas', ''), 'ssh -L 5080:nas:80 user@nas'); // location.port of a default port
+  assert.equal(core.tunnelCommand('[fd00::5]', 5080), 'ssh -L 5080:[fd00::5]:5080 user@fd00::5');
+});

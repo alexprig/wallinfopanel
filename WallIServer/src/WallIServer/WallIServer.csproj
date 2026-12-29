@@ -11,6 +11,12 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Boards/Fonts/*.ttf" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../../samples/dashboard.png" LogicalName="default-board.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Devices, boards and calendar links of this machine: never part of a build that is given away. -->
+    <Content Remove="data/**" />
+    <None Remove="data/**" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="WallIServer.Tests" />

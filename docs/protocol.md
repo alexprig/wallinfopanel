@@ -83,7 +83,7 @@ A `200` with an `X-Format` other than `gray2`, a missing or wrong `Content-Lengt
 | `X-Url` | Move the device to a new update URL | Must start with `http://`, be ≤ 160 bytes and contain visible ASCII only. Stored as *pending*: the next cycle tries it. On success it becomes `url`; on failure the device falls back to the old `url` and drops the pending one |
 
 ### 2.4 Server rules
-- **Image:** every request draws the device's board (§5.2) with the current parameter values. A new device has an empty, white board.
+- **Image:** every request draws the device's board (§5.2) with the current parameter values. A new device starts with a board that shows a sample picture; without a saved board the panel is white.
 - **ETag:** `"` + the first 16 hex chars of SHA-256(full image body) + `"`.
 - **What to send:** the server keeps the last **8 image versions** per device, keyed by ETag, and compares the new image with the one named in `If-None-Match`.
   - Identical: **304**.
@@ -188,7 +188,7 @@ All admin endpoints require the header `X-Api-Key: <WallIServer:AdminApiKey>`.
 | PUT | `/api/widgets/{type}/settings` | JSON with the widget's shared settings; those left out get their defaults | all shared settings. 400 names the setting, 404 for an unknown widget |
 | POST | `/api/widgets/{type}/problems` | JSON with the own settings of a copy | `[{setting, index, message}]`: entries that can't be loaded, such as calendar links, and why. May take up to 5 s. 400 and 404 as above |
 | GET | `/api/places` | `query` (2 … 100 characters) | `[{name, region, latitude, longitude}]` from the place search. 400 for a query outside 2 … 100 characters, 502 if the search can't be reached |
-| GET | `/api/server-info` | — (**no key**, public) | `{addresses: string[], port: number}`: the server's private (RFC 1918) LAN IPv4 addresses and listening port. Never reports public/VPN addresses |
+| GET | `/api/server-info` | — (**no key**, public) | `{addresses: string[], port: number, localOnly: bool}`: the server's private (RFC 1918) LAN IPv4 addresses and listening port. `localOnly`: it listens on loopback only, so panels can't reach it; `addresses` is empty then. Never reports public/VPN addresses |
 
 ### 5.1 Server behaviour notes
 - **Night window** is `[nightStart, nightEnd)` in the device's time zone. It may cross midnight. `nightStart == nightEnd` is rejected. Across DST changes the first `nightEnd` at or after the wake time is used.
