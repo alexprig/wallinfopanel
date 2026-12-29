@@ -31,6 +31,7 @@ struct Config {
   uint32_t interval = 900;
   uint16_t lowBattMv = 3300;
   uint16_t battScaleMv = 4200;
+  uint8_t maxFast = 5;  // fast refreshes in a row before a full one; the server decides with it
 };
 
 struct ConfigError {

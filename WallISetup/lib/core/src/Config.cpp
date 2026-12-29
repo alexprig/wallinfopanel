@@ -144,6 +144,8 @@ namespace walli
       return fail(err, "lowBatt_mV", "must be 2800-4200");
     if (!battScaleValid(cfg.battScaleMv))
       return fail(err, "battScale_mV", "must be 1000-15000");
+    if (!maxFastValid(cfg.maxFast))
+      return fail(err, "maxFast", "must be 1-50");
     return true;
   }
 
@@ -208,19 +210,25 @@ namespace walli
     uint32_t interval = next.interval;
     uint32_t lowBatt = next.lowBattMv;
     uint32_t battScale = next.battScaleMv;
+    uint32_t maxFast = next.maxFast;
     if (!copyUInt(in["interval"], interval, "interval", err))
       return false;
     if (!copyUInt(in["lowBatt_mV"], lowBatt, "lowBatt_mV", err))
       return false;
     if (!copyUInt(in["battScale_mV"], battScale, "battScale_mV", err))
       return false;
+    if (!copyUInt(in["maxFast"], maxFast, "maxFast", err))
+      return false;
     if (lowBatt > 0xFFFF)
       return fail(err, "lowBatt_mV", "must be 2800-4200");
     if (battScale > 0xFFFF)
       return fail(err, "battScale_mV", "must be 1000-15000");
+    if (maxFast > 0xFF)
+      return fail(err, "maxFast", "must be 1-50");
     next.interval = interval;
     next.lowBattMv = uint16_t(lowBatt);
     next.battScaleMv = uint16_t(battScale);
+    next.maxFast = uint8_t(maxFast);
 
     if (!validateConfig(next, err))
       return false;
@@ -253,6 +261,7 @@ namespace walli
     out["interval"] = cfg.interval;
     out["lowBatt_mV"] = cfg.lowBattMv;
     out["battScale_mV"] = cfg.battScaleMv;
+    out["maxFast"] = cfg.maxFast;
     if (forStorage)
       out["pendingUrl"] = copied(cfg.pendingUrl);
   }

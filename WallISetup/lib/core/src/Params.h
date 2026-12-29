@@ -20,6 +20,7 @@ uint32_t clampInterval(uint32_t seconds);
 
 bool lowBattValid(uint32_t mv);        // 2800 … 4200
 bool battScaleValid(uint32_t mv);      // 1000 … 15000
+bool maxFastValid(uint32_t count);      // 1 … 50
 bool updateUrlValid(const char* url);  // "http://…", ≤ kMaxUrlLen, host present, visible ASCII only
 
 // True if every character is visible ASCII (0x21…0x7E): no spaces, control or non-ASCII bytes.

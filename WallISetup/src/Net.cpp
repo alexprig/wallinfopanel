@@ -167,6 +167,7 @@ Err update(const UpdateRequest& req, UpdateResponse& res) {
   http.addHeader("X-Ip", WiFi.localIP().toString());
   http.addHeader("X-Boot", req.bootInit ? "init" : "timer");
   http.addHeader("X-Fast-Count", String(req.fastCount));
+  http.addHeader("X-Max-Fast", String(req.maxFast));
   if (req.lastErr != Err::Ok) http.addHeader("X-Last-Error", errName(req.lastErr));
 
   const char* keys[] = {"ETag",       "X-Format",        "X-Regions",     "X-Base", "X-Refresh",

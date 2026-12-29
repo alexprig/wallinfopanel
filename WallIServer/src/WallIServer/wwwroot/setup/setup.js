@@ -38,10 +38,10 @@
 
   const CONFIG_FIELDS = [
     'name', 'wifi.ssid', 'wifi.pass', 'net.ip', 'net.gw', 'net.mask', 'net.dns',
-    'url', 'token', 'interval', 'lowBatt_mV', 'battScale_mV',
+    'url', 'token', 'interval', 'lowBatt_mV', 'battScale_mV', 'maxFast',
   ];
   const SECRET_FIELDS = new Set(['wifi.pass', 'token']);
-  const INT_FIELDS = new Set(['interval', 'lowBatt_mV', 'battScale_mV']);
+  const INT_FIELDS = new Set(['interval', 'lowBatt_mV', 'battScale_mV', 'maxFast']);
 
   const $ = (sel) => document.querySelector(sel);
   const form = $('#cfg-form');
@@ -391,6 +391,9 @@
         el.value = value === undefined || value === null ? '' : String(value);
       }
     }
+    const maxFast = input('maxFast'); // firmware before 0.4.0 doesn't know it
+    maxFast.disabled = cfg.maxFast === undefined;
+    maxFast.placeholder = maxFast.disabled ? 'needs firmware 0.4.0' : '';
     fillServerFields(cfg.url);
     clearFieldErrors();
     setDirty(false);
@@ -479,8 +482,9 @@
     if (token.length > 64) err('token', 'At most 64 characters.');
     else if (token.length === 0 && !secretStored.token) err('token', 'Required, 1–64 characters.');
 
-    const ranges = { interval: [180, 86400], lowBatt_mV: [2800, 4200], battScale_mV: [1000, 15000] };
+    const ranges = { interval: [180, 86400], lowBatt_mV: [2800, 4200], battScale_mV: [1000, 15000], maxFast: [1, 50] };
     for (const [field, [lo, hi]] of Object.entries(ranges)) {
+      if (input(field).disabled) continue;
       const text = v(field);
       const n = Number(text);
       if (text === '' || !Number.isInteger(n) || n < lo || n > hi) err(field, `Whole number from ${lo} to ${hi}.`);
@@ -493,6 +497,7 @@
     const cfg = {};
     for (const field of CONFIG_FIELDS) {
       const el = input(field);
+      if (el.disabled) continue;
       if (SECRET_FIELDS.has(field)) {
         if (el.value.length > 0) setPath(cfg, field, el.value);
         continue;
@@ -693,6 +698,7 @@
     input('interval').value = '900';
     input('lowBatt_mV').value = '3300';
     input('battScale_mV').value = '4200';
+    input('maxFast').value = '5';
     for (const el of [srvInput.address(), srvInput.port(), srvInput.device()]) el.addEventListener('input', updateUrlPreview);
     loadServerDefaults();
     updateControls();

@@ -138,7 +138,7 @@
         </fieldset>
 
         <fieldset>
-          <legend>Timing &amp; battery</legend>
+          <legend>Timing, refresh &amp; battery</legend>
           <div class="grid3">
             <div class="field">
               <label for="f-interval">Interval (s)</label>
@@ -157,6 +157,12 @@
               <input id="f-battscale" name="battScale_mV" type="number" min="1000" max="15000" step="1">
               <small class="hint">1000–15000: battery mV that reads as 1023 on A0.</small>
               <small class="err" data-for="battScale_mV"></small>
+            </div>
+            <div class="field">
+              <label for="f-maxfast">Fast refreshes before a full one</label>
+              <input id="f-maxfast" name="maxFast" type="number" min="1" max="50" step="1">
+              <small class="hint">1–50. More means less flashing, but more ghosting. The server can override it.</small>
+              <small class="err" data-for="maxFast"></small>
             </div>
           </div>
         </fieldset>

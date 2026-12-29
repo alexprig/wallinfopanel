@@ -73,7 +73,7 @@
       stat('Firmware', fmt.text(t.firmware)),
       stat('Last boot', fmt.text(t.boot)),
       stat('Last error', fmt.text(t.lastError), t.lastError ? 'bad' : ''),
-      stat('Last response', fmt.text(t.lastResponse)),
+      stat('Last refresh', WalliCore.describeRefresh(t)),
       stat('Next update in', fmt.seconds(device.nextInterval)),
       stat('Remote IP', fmt.text(t.remoteIp)),
     );
@@ -186,12 +186,14 @@
     { name: 'name', label: 'Name', type: 'text', maxLength: 64, span2: true },
     { name: 'intervalSeconds', label: 'Interval (s)', type: 'number', min: 180, max: 86400, hint: '180–86400 s between updates' },
     { name: 'lowBattMv', label: 'Low battery (mV)', type: 'number', min: 2800, max: 4200, hint: '2800–4200' },
+    { name: 'maxFastRefreshes', label: 'Fast refreshes before a full one', type: 'number', min: 1, max: 50, span2: true,
+      hint: '1–50. Blank: the panel\'s own setting. More means less flashing, but more ghosting.' },
     { name: 'nightStart', label: 'Night pause from', type: 'time', hint: 'Both or neither' },
     { name: 'nightEnd', label: 'Night pause until', type: 'time' },
     { name: 'timeZone', label: 'Time zone', type: 'text', list: 'tz-list', span2: true, hint: 'IANA name, e.g. Europe/Berlin' },
     { name: 'pendingUrl', label: 'Move panel to URL', type: 'text', maxLength: 160, span2: true, hint: 'Optional. Sent as X-Url; the panel switches after one successful call there.' },
   ];
-  const NUMBER_FIELDS = new Set(['intervalSeconds', 'lowBattMv']);
+  const NUMBER_FIELDS = new Set(['intervalSeconds', 'lowBattMv', 'maxFastRefreshes']);
   const CLEARABLE = new Set(['nightStart', 'nightEnd', 'pendingUrl']); // "" clears them on the server
 
   function settingsFields(prefix, fields) {
@@ -215,6 +217,7 @@
       const input = form.elements.namedItem(f.name);
       if (input) input.value = device[f.name] ?? '';
     }
+    form.elements.namedItem('maxFastRefreshes').placeholder = `${device.telemetry?.maxFast ?? 5} (panel)`;
   }
 
   /** Only the fields that differ from the stored device; "" clears night/pendingUrl. */
@@ -223,7 +226,8 @@
     for (const f of SETTINGS) {
       const value = form.elements.namedItem(f.name).value.trim();
       if (value === String(device[f.name] ?? '')) continue;
-      if (NUMBER_FIELDS.has(f.name)) body[f.name] = value === '' ? null : Number(value);
+      if (f.name === 'maxFastRefreshes' && value === '') body[f.name] = 0; // back to the panel's setting
+      else if (NUMBER_FIELDS.has(f.name)) body[f.name] = value === '' ? null : Number(value);
       else if (value === '' && !CLEARABLE.has(f.name)) continue;
       else body[f.name] = value;
     }

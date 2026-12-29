@@ -343,6 +343,26 @@ static void test_apply_json_merges_and_keeps_secrets() {
   TEST_ASSERT_EQUAL_STRING("tok", c.token);       // "" keeps
 }
 
+static void test_max_fast() {
+  Config c = validConfig();
+  TEST_ASSERT_EQUAL_UINT8(5, c.maxFast);  // also for a file written by older firmware
+  ConfigError err;
+  JsonDocument doc;
+  deserializeJson(doc, R"({"maxFast":50})");
+  TEST_ASSERT_TRUE(applyConfigJson(doc.as<JsonObjectConst>(), c, err));
+  TEST_ASSERT_EQUAL_UINT8(50, c.maxFast);
+  JsonDocument out;
+  configToJson(c, out.to<JsonObject>(), true);
+  TEST_ASSERT_EQUAL_INT(50, out["maxFast"].as<int>());
+
+  for (const char* bad : {R"({"maxFast":0})", R"({"maxFast":51})", R"({"maxFast":261})"}) {  // 261 = 5 in 8 bits
+    deserializeJson(doc, bad);
+    TEST_ASSERT_FALSE(applyConfigJson(doc.as<JsonObjectConst>(), c, err));
+    TEST_ASSERT_EQUAL_STRING("maxFast", err.field);
+    TEST_ASSERT_EQUAL_UINT8(50, c.maxFast);
+  }
+}
+
 static void test_apply_json_rejects_without_partial_change() {
   Config c = validConfig();
   JsonDocument doc;
@@ -519,6 +539,7 @@ int main() {
   RUN_TEST(test_ipv4);
   RUN_TEST(test_validate_ok_and_rules);
   RUN_TEST(test_apply_json_merges_and_keeps_secrets);
+  RUN_TEST(test_max_fast);
   RUN_TEST(test_apply_json_rejects_without_partial_change);
   RUN_TEST(test_apply_json_type_errors);
   RUN_TEST(test_to_json_masks_secrets);

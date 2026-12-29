@@ -76,8 +76,28 @@
     return `${Math.floor(s / 86400)} d ago`;
   }
 
+  /** How the panel redraws after its last contact, from the device's telemetry. */
+  function describeRefresh(telemetry) {
+    const { lastResponse, fullReason, fastCount } = telemetry ?? {};
+    switch (lastResponse) {
+      case 'regions_fast': return 'Fast';
+      case 'not_modified': return 'None: no change';
+      case 'cleanup': return 'Full: clean-up after fast refreshes';
+      case 'regions':
+      case 'full': break;
+      default: return lastResponse || '—';
+    }
+    const reason = {
+      limit: `${fastCount} fast refresh${fastCount === 1 ? '' : 'es'} before it`,
+      grey: 'grey pixels changed',
+      no_image: 'panel had no known image',
+      no_count: 'firmware without fast refresh',
+    }[fullReason];
+    return reason ? `Full: ${reason}` : 'Full';
+  }
+
   return {
     isValidDeviceId, buildUpdateUrl, parseUpdateUrl, storedUrlWarning, isStale, defaultAddress,
-    relativeTime,
+    relativeTime, describeRefresh,
   };
 });

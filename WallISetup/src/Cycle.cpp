@@ -108,6 +108,7 @@ namespace cycle
     req.rssi = result.rssi;
     req.lastErr = static_cast<Err>(rtc.lastErr);
     req.fastCount = rtc.fastCount;
+    req.maxFast = cfg.maxFast;
 
     net::UpdateResponse res;
     result.err = net::update(req, res);

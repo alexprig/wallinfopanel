@@ -53,6 +53,7 @@ GET /api/panel/{deviceId}
 | `X-Ssid` | no | The Wi-Fi network, encoded like `X-Name`. Since firmware 0.3.0 |
 | `X-Ip` | no | The panel's own IPv4 address. Since firmware 0.3.0 |
 | `X-Fast-Count` | yes | Fast refreshes since the last normal one (0 after a normal refresh). Without it the server never asks for a fast refresh |
+| `X-Max-Fast` | no | The panel's `maxFast` (§3.1): fast refreshes in a row before a full one. Since firmware 0.4.0 |
 | `X-Boot` | yes | `init` (power-on / reset / after setup) or `timer` (deep-sleep wake) |
 | `X-Last-Error` | no | Error name (§4) of the previous failed cycle |
 | `User-Agent` | yes | `WallISetup/<fw>` |
@@ -88,7 +89,7 @@ A `200` with an `X-Format` other than `gray2`, a missing or wrong `Content-Lengt
   - Identical: **304**.
   - Known version: the differing pixels are grouped into up to 8 **regions**. They are sent if together they are ≤ 0.6 · 53856 B, or if the update is fast. Otherwise the **full image**.
   - Unknown or missing `If-None-Match`: the **full image**.
-- **Fast refresh:** `X-Refresh: fast` if every differing pixel is black or white in both images and `X-Fast-Count` is below **5**.
+- **Fast refresh:** `X-Refresh: fast` if every differing pixel is black or white in both images and `X-Fast-Count` is below the limit: the admin's `maxFastRefreshes` (§5), else `X-Max-Fast` (1 … 50), else **5**. The admin's value stays on the server; the panel isn't told.
 - **Clean-up:** after **4** polls in a row without a change while `X-Fast-Count` > 0, the 304 carries `X-Refresh: full`.
 - **Next interval:** `X-Next-Interval` is sent when the next wake differs from the regular interval. In this order:
   1. The value set by the admin (`nextIntervalSeconds`), for one sleep. It is sent again on a retry in the same wake, and after a wake that reported `X-Last-Error`.
@@ -122,7 +123,7 @@ A `200` with an `X-Format` other than `gray2`, a missing or wrong `Content-Lengt
 | `run` | — | `interval`. The device answers, runs one update cycle (like an init run, with LED result code), then deep-sleeps. The next boot follows the switches: with the setup (CH340) switch still ON it comes back in setup mode. Fails with `no_config` when nothing is saved. Not on the setup page: the switch is the way to leave setup |
 
 ### 3.1 Configuration object
-Dotted keys mean **nested objects**: `{"name":…, "wifi":{"ssid":…,"pass":…}, "net":{"ip":…,"gw":…,"mask":…,"dns":…}, "url":…, "token":…, "interval":…, "lowBatt_mV":…, "battScale_mV":…}`.
+Dotted keys mean **nested objects**: `{"name":…, "wifi":{"ssid":…,"pass":…}, "net":{"ip":…,"gw":…,"mask":…,"dns":…}, "url":…, "token":…, "interval":…, "lowBatt_mV":…, "battScale_mV":…, "maxFast":…}`.
 
 **Known limitation (v1):** an empty secret means "keep", so a stored Wi-Fi password can only be removed (switching to an open network) with `factory_reset`.
 
@@ -140,6 +141,7 @@ String limits are in **bytes** (UTF-8), so non-ASCII letters count as 2 or more.
 | `interval` | int | 180 … 86400 s | 900 |
 | `lowBatt_mV` | int | 2800 … 4200 | 3300 |
 | `battScale_mV` | int | 1000 … 15000. Battery mV that reads as 1023 on A0 (depends on the divider) | 4200 |
+| `maxFast` | int | 1 … 50. Fast refreshes in a row before a full one; the server can override it. Since firmware 0.4.0 | 5 |
 
 ---
 
@@ -167,9 +169,9 @@ All admin endpoints require the header `X-Api-Key: <WallIServer:AdminApiKey>`.
 | Method | Path | Body / query | Response |
 |--------|------|--------------|----------|
 | GET | `/api/devices` | — | list of devices (without token) with telemetry |
-| POST | `/api/devices` | JSON `{id, name?, intervalSeconds?, nextIntervalSeconds?, nightStart?, nightEnd?, timeZone?, lowBattMv?, pendingUrl?}`. Defaults: name = id, interval 900, timeZone `UTC`, lowBattMv 3300. 409 if the id exists | **201** `{device, token}`. The token is shown only once |
+| POST | `/api/devices` | JSON `{id, name?, intervalSeconds?, nextIntervalSeconds?, nightStart?, nightEnd?, timeZone?, lowBattMv?, maxFastRefreshes?, pendingUrl?}`. Defaults: name = id, interval 900, timeZone `UTC`, lowBattMv 3300. 409 if the id exists | **201** `{device, token}`. The token is shown only once |
 | GET | `/api/devices/{id}` | — | device + telemetry + current ETag |
-| PUT | `/api/devices/{id}` | JSON with the same fields as POST (except `id`). **Partial update**; `""` clears `nightStart`, `nightEnd`, `pendingUrl`; `nextIntervalSeconds: 0` cancels it | updated device |
+| PUT | `/api/devices/{id}` | JSON with the same fields as POST (except `id`). **Partial update**; `""` clears `nightStart`, `nightEnd`, `pendingUrl`; `nextIntervalSeconds: 0` cancels it; `maxFastRefreshes: 0` removes it, so that the panel's setting counts | updated device |
 | DELETE | `/api/devices/{id}` | — | 204 |
 | GET | `/api/devices/{id}/history` | `days` (1 … 30, default 7) | what the panel reported, oldest first: `[{time, name, battMv, battery, ip, ssid, rssi, firmware, sleepSeconds}]`. `battery` is in percent; `null` = not reported. 400 for other `days` |
 | POST | `/api/devices/{id}/token` | — | `{token}` (rotates it; the old token stops working) |

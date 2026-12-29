@@ -98,6 +98,7 @@ public static class PanelEndpoint
         var currentHex = await store.AddVersionAsync(device, drawn.Body, now, ct);
         var answer = Decide(device, shown, drawn.Body, options.Value.RegionMaxRatio);
         device.Telemetry.LastResponse = answer.Name;
+        device.Telemetry.FullReason = answer.FullReason;
         WriteParameterHeaders(response, device, drawn.NextChange, now);
         await store.SaveAsync(device, ct);
         try
@@ -126,14 +127,13 @@ public static class PanelEndpoint
         await WriteBody(response, Gray2Regions.Extract(drawn.Body, answer.Regions), ct);
     }
 
-    /// <summary>Fast refreshes in a row before a normal one; they leave faint traces that add up.</summary>
-    internal const int MaxFastRefreshes = 5;
     /// <summary>Polls without a change before a normal redraw removes the traces of earlier fast ones.</summary>
     internal const int IdlePollsBeforeCleanup = 4;
 
     /// <param name="Regions">Null: nothing to send. Empty: the full image.</param>
     /// <param name="Refresh"><c>X-Refresh</c>: <c>fast</c>, <c>full</c>, or null for no redraw.</param>
-    private sealed record Answer(string Name, IReadOnlyList<Gray2Region>? Regions, string? Refresh);
+    /// <param name="FullReason">See <see cref="DeviceTelemetry.FullReason"/>.</param>
+    private sealed record Answer(string Name, IReadOnlyList<Gray2Region>? Regions, string? Refresh, string? FullReason = null);
 
     private static Answer Decide(DeviceRecord device, byte[]? shown, byte[] current, double regionMaxRatio)
     {
@@ -146,15 +146,18 @@ public static class PanelEndpoint
         }
 
         device.IdlePolls = 0;
-        if (shown is null) return new("full", [], "full");
+        if (shown is null) return new("full", [], "full", "no_image");
 
-        // A panel that doesn't report its count gets normal refreshes only.
-        bool fast = device.Telemetry.FastCount is >= 0 and < MaxFastRefreshes && Gray2Regions.IsFastEligible(shown, current);
+        string? fullReason =
+            !Gray2Regions.IsFastEligible(shown, current) ? "grey"
+            : device.Telemetry.FastCount is not >= 0 ? "no_count" // such a panel gets normal refreshes only
+            : device.Telemetry.FastCount >= device.EffectiveMaxFastRefreshes() ? "limit"
+            : null;
         var regions = Gray2Regions.Diff(shown, current);
-        if (fast) return new("regions_fast", regions, "fast"); // always as regions: they need the image the panel has
+        if (fullReason is null) return new("regions_fast", regions, "fast"); // always as regions: they need the image the panel has
         return Gray2Regions.TotalLength(regions) <= regionMaxRatio * Gray2.BodySize
-            ? new("regions", regions, "full")
-            : new("full", [], "full");
+            ? new("regions", regions, "full", fullReason)
+            : new("full", [], "full", fullReason);
     }
 
     private static void WriteParameterHeaders(HttpResponse response, DeviceRecord device, DateTimeOffset? nextChange, DateTimeOffset nowUtc)
@@ -187,6 +190,7 @@ public static class PanelEndpoint
         t.BattMv = ParseInt(h["X-Batt-mV"].ToString());
         t.Rssi = ParseInt(h["X-Rssi"].ToString());
         t.FastCount = ParseInt(h["X-Fast-Count"].ToString());
+        t.MaxFast = ParseInt(h["X-Max-Fast"].ToString()) is >= 1 and <= DeviceRecord.HighestMaxFastRefreshes and var max ? max : null;
         t.Boot = ReportedValues.CleanText(h["X-Boot"].ToString(), 16);
         t.LastError = ReportedValues.CleanText(h["X-Last-Error"].ToString(), 32);
         t.UserAgent = ReportedValues.CleanText(h.UserAgent.ToString(), 64);

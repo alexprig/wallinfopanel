@@ -24,6 +24,8 @@ public sealed record DeviceRequest
     public string? TimeZone { get; init; }
     /// <summary>2800 … 4200, default 3300.</summary>
     public int? LowBattMv { get; init; }
+    /// <summary>1 … 50 fast refreshes in a row before a full one. 0 removes it: then the panel's own setting counts.</summary>
+    public int? MaxFastRefreshes { get; init; }
     /// <summary>Extension: when set, the server sends it as <c>X-Url</c> (must start with http://, ≤ 160 chars).</summary>
     public string? PendingUrl { get; init; }
 }
@@ -37,6 +39,8 @@ public sealed record DeviceResponse(
     string? NightEnd,
     string TimeZone,
     int LowBattMv,
+    int? MaxFastRefreshes,
+    int EffectiveMaxFastRefreshes,
     string? PendingUrl,
     string? Etag,
     DateTimeOffset? ImageUpdatedAt,
@@ -47,7 +51,8 @@ public sealed record DeviceResponse(
     DeviceTelemetry Telemetry)
 {
     public static DeviceResponse From(DeviceRecord d, DateTimeOffset now) => new(
-        d.Id, d.Name, d.IntervalSeconds, d.NextIntervalSeconds, d.NightStart, d.NightEnd, d.TimeZone, d.LowBattMv, d.PendingUrl,
+        d.Id, d.Name, d.IntervalSeconds, d.NextIntervalSeconds, d.NightStart, d.NightEnd, d.TimeZone, d.LowBattMv,
+        d.MaxFastRefreshes, d.EffectiveMaxFastRefreshes(), d.PendingUrl,
         d.ETagHex is null ? null : Imaging.ETag.Quote(d.ETagHex),
         d.ImageUpdatedAt, d.Versions.Count, PanelEndpoint.OneTimeInterval(d, null, now) ?? d.IntervalSeconds,
         d.CreatedAt, d.UpdatedAt, d.Telemetry);

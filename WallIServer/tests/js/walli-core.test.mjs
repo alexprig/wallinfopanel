@@ -112,3 +112,19 @@ test('isStale allows for the interval the server last gave the panel (night paus
   // Never seen.
   assert.equal(core.isStale(null, null, 900, now), true);
 });
+
+test('describeRefresh says how the panel redraws, and why it is a full refresh', () => {
+  const text = (lastResponse, fullReason, fastCount) => core.describeRefresh({ lastResponse, fullReason, fastCount });
+  assert.equal(text('regions_fast', null, 2), 'Fast');
+  assert.equal(text('regions', 'limit', 5), 'Full: 5 fast refreshes before it');
+  assert.equal(text('regions', 'limit', 1), 'Full: 1 fast refresh before it');
+  assert.equal(text('full', 'grey', 1), 'Full: grey pixels changed');
+  assert.equal(text('full', 'no_image', 0), 'Full: panel had no known image');
+  assert.equal(text('regions', 'no_count', null), 'Full: firmware without fast refresh');
+  assert.equal(text('cleanup', null, 3), 'Full: clean-up after fast refreshes');
+  assert.equal(text('not_modified', null, 0), 'None: no change');
+  // Saved by an older server, without a reason.
+  assert.equal(text('regions', null, 5), 'Full');
+  assert.equal(core.describeRefresh({}), '—');
+  assert.equal(core.describeRefresh(null), '—');
+});

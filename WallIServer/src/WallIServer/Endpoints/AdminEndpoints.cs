@@ -185,6 +185,13 @@ public static class AdminEndpoints
             else d.LowBattMv = lowBatt;
         }
 
+        if (req.MaxFastRefreshes is { } maxFast)
+        {
+            if (maxFast is < 0 or > DeviceRecord.HighestMaxFastRefreshes)
+                errors["maxFastRefreshes"] = ["maxFastRefreshes must be between 1 and 50, or 0 to use the panel's setting."];
+            else d.MaxFastRefreshes = maxFast == 0 ? null : maxFast;
+        }
+
         if (req.TimeZone is not null)
         {
             if (!InputRules.IsTimeZoneId(req.TimeZone)) errors["timeZone"] = ["timeZone must be an IANA id such as Europe/Berlin."];

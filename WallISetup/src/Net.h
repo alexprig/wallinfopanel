@@ -23,6 +23,7 @@ struct UpdateRequest {
   int32_t rssi;
   walli::Err lastErr;     // sent as X-Last-Error when not Ok
   uint8_t fastCount;      // sent as X-Fast-Count
+  uint8_t maxFast;        // sent as X-Max-Fast
 };
 
 struct UpdateResponse {

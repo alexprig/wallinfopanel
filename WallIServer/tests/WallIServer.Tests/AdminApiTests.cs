@@ -63,6 +63,8 @@ public class AdminApiTests : IDisposable
     [InlineData("{\"id\":\"a\",\"intervalSeconds\":100}", "intervalSeconds")]
     [InlineData("{\"id\":\"a\",\"intervalSeconds\":90000}", "intervalSeconds")]
     [InlineData("{\"id\":\"a\",\"lowBattMv\":2000}", "lowBattMv")]
+    [InlineData("{\"id\":\"a\",\"maxFastRefreshes\":-1}", "maxFastRefreshes")]
+    [InlineData("{\"id\":\"a\",\"maxFastRefreshes\":51}", "maxFastRefreshes")]
     [InlineData("{\"id\":\"a\",\"timeZone\":\"Mars/Olympus\"}", "timeZone")]
     [InlineData("{\"id\":\"a\",\"nightStart\":\"25:00\",\"nightEnd\":\"06:00\"}", "nightStart")]
     [InlineData("{\"id\":\"a\",\"nightStart\":\"22:00\"}", "nightEnd")]
@@ -92,6 +94,22 @@ public class AdminApiTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/devices/hall", new { intervalSeconds = 5 })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.PutAsJsonAsync("/api/devices/nobody", new { name = "x" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task MaxFastRefreshes_IsKept_AndZeroRemovesIt()
+    {
+        await _app.CreateDeviceAsync("hall", new { maxFastRefreshes = 12 });
+        using var admin = _app.Admin();
+        Assert.Equal(12, (await PutAsync(new { name = "Hall" })).GetInt32()); // omitted: kept
+        Assert.Equal(JsonValueKind.Null, (await PutAsync(new { maxFastRefreshes = 0 })).ValueKind);
+
+        async Task<JsonElement> PutAsync(object body)
+        {
+            var res = await admin.PutAsJsonAsync("/api/devices/hall", body);
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            return (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("maxFastRefreshes");
+        }
     }
 
     [Fact]

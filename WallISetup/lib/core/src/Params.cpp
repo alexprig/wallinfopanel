@@ -27,6 +27,7 @@ uint32_t clampInterval(uint32_t seconds) {
   return seconds;
 }
 
+bool maxFastValid(uint32_t count) { return count >= 1 && count <= 50; }
 bool lowBattValid(uint32_t mv) { return mv >= 2800 && mv <= 4200; }
 
 bool battScaleValid(uint32_t mv) { return mv >= 1000 && mv <= 15000; }

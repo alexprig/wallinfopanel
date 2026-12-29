@@ -15,11 +15,12 @@ public class PanelEndpointTests : IDisposable
     private static TextComponent Box(int x, int y, int w, int h, byte level = Gray2.Black) => new() { X = x, Y = y, W = w, H = h, Background = level };
 
     /// <summary>One poll of a panel that shows <paramref name="etag"/>.</summary>
-    private async Task<HttpResponseMessage> PollAsync(string token, string? etag, string? fastCount = "0")
+    private async Task<HttpResponseMessage> PollAsync(string token, string? etag, string? fastCount = "0", string? maxFast = null)
     {
         using var client = _app.Device(token);
         client.DefaultRequestHeaders.Remove("X-Fast-Count");
         if (fastCount is not null) client.DefaultRequestHeaders.TryAddWithoutValidation("X-Fast-Count", fastCount);
+        if (maxFast is not null) client.DefaultRequestHeaders.TryAddWithoutValidation("X-Max-Fast", maxFast);
         if (etag is not null) client.DefaultRequestHeaders.TryAddWithoutValidation("If-None-Match", etag);
         return await client.GetAsync("/api/panel/kitchen");
     }
@@ -206,6 +207,60 @@ public class PanelEndpointTests : IDisposable
         var res = await PollAsync(token, first, count);
         Assert.Equal(expected, Header(res, "X-Refresh"));
         Assert.Equal("0,0,80,80", Header(res, "X-Regions"));
+    }
+
+    [Theory]
+    [InlineData(null, "4", 5, "fast")]    // older firmware: the default
+    [InlineData(null, "5", 5, "full")]
+    [InlineData("20", "19", 20, "fast")]  // the panel's own setting
+    [InlineData("20", "20", 20, "full")]
+    [InlineData("0", "4", 5, "fast")]     // unusable: the default
+    [InlineData("51", "5", 5, "full")]
+    [InlineData("many", "5", 5, "full")]
+    public async Task FastLimit_ComesFromThePanel(string? maxFast, string count, int effective, string expected)
+    {
+        var token = await _app.CreateDeviceAsync("kitchen");
+        var first = Tag(await PollAsync(token, null));
+        await _app.SetBoardAsync("kitchen", Box(0, 0, 80, 80));
+        Assert.Equal(expected, Header(await PollAsync(token, first, count, maxFast), "X-Refresh"));
+        Assert.Equal(effective, (await DeviceAsync()).GetProperty("effectiveMaxFastRefreshes").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(2, "2", "full")]
+    [InlineData(30, "29", "fast")]
+    public async Task FastLimit_OfTheAdmin_Wins(int limit, string count, string expected)
+    {
+        var token = await _app.CreateDeviceAsync("kitchen", new { maxFastRefreshes = limit });
+        var first = Tag(await PollAsync(token, null));
+        await _app.SetBoardAsync("kitchen", Box(0, 0, 80, 80));
+        Assert.Equal(expected, Header(await PollAsync(token, first, count, "10"), "X-Refresh"));
+        Assert.Equal(limit, (await DeviceAsync()).GetProperty("effectiveMaxFastRefreshes").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(Gray2.Black, "0", null)]
+    [InlineData(Gray2.Black, "5", "limit")]
+    [InlineData(Gray2.Black, null, "no_count")]
+    [InlineData(Gray2.LightGrey, "5", "grey")] // would be full at any count
+    public async Task Telemetry_SaysWhyTheRefreshIsFull(byte level, string? count, string? reason)
+    {
+        var token = await _app.CreateDeviceAsync("kitchen");
+        var first = Tag(await PollAsync(token, null));
+        Assert.Equal("no_image", await ReasonAsync());
+        await _app.SetBoardAsync("kitchen", Box(0, 0, 80, 80, level));
+        var second = Tag(await PollAsync(token, first, count));
+        Assert.Equal(reason, await ReasonAsync());
+        await PollAsync(token, second, "0");
+        Assert.Null(await ReasonAsync()); // nothing changed
+
+        async Task<string?> ReasonAsync() => (await DeviceAsync()).GetProperty("telemetry").GetProperty("fullReason").GetString();
+    }
+
+    private async Task<JsonElement> DeviceAsync()
+    {
+        using var admin = _app.Admin();
+        return await admin.GetFromJsonAsync<JsonElement>("/api/devices/kitchen");
     }
 
     [Fact]

@@ -5,6 +5,9 @@ public sealed class DeviceRecord
 {
     public const int DefaultIntervalSeconds = 900;
     public const int DefaultLowBattMv = 3300;
+    /// <summary>Fast refreshes in a row before a full one; they leave faint traces that add up.</summary>
+    public const int DefaultMaxFastRefreshes = 5;
+    public const int HighestMaxFastRefreshes = 50;
     public const string DefaultTimeZone = "UTC";
 
     public required string Id { get; set; }
@@ -29,6 +32,10 @@ public sealed class DeviceRecord
     }
 
     public int LowBattMv { get; set; } = DefaultLowBattMv;
+    /// <summary>The admin's limit of fast refreshes in a row, or null to use the panel's own setting.</summary>
+    public int? MaxFastRefreshes { get; set; }
+    /// <summary>The limit that counts: the admin's, else the panel's, else the default.</summary>
+    public int EffectiveMaxFastRefreshes() => MaxFastRefreshes ?? Telemetry.MaxFast ?? DefaultMaxFastRefreshes;
     /// <summary>When set, sent as <c>X-Url</c> to move the device to a new update URL.</summary>
     public string? PendingUrl { get; set; }
 
@@ -70,6 +77,13 @@ public sealed class DeviceTelemetry
     public string? LastResponse { get; set; }
     /// <summary>Fast refreshes since the panel's last normal one (<c>X-Fast-Count</c>).</summary>
     public int? FastCount { get; set; }
+    /// <summary>The panel's own limit of fast refreshes in a row (<c>X-Max-Fast</c>); null when missing or unusable.</summary>
+    public int? MaxFast { get; set; }
+    /// <summary>
+    /// Why the last changed image couldn't use the fast refresh: <c>no_image</c> (the panel's image is unknown),
+    /// <c>grey</c> (grey pixels changed), <c>no_count</c> (no <c>X-Fast-Count</c>) or <c>limit</c>. Otherwise null.
+    /// </summary>
+    public string? FullReason { get; set; }
     /// <summary>
     /// The sleep the server last asked for (seconds; longer during the night pause). Lets the
     /// admin page tell a sleeping panel from an overdue one.
