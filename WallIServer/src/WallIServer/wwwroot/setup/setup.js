@@ -5,6 +5,7 @@
 (() => {
   const BAUD = 115200;
   const READY_TIMEOUT_MS = 4000;      // wait this long for {"evt":"ready"} before falling back to "info"
+  const FIRST_START_TIMEOUT_MS = 60000; // new firmware may format its storage and draws the setup screen first
   const DEFAULT_TIMEOUT_MS = 5000;
   const LONG_TIMEOUT_MS = 30000;      // scan / test_wifi / test_update / test_display
   const MAX_LINE = 1024;
@@ -57,6 +58,8 @@
   let link = null;          // SerialLink when connected
   let busy = false;
   let dirty = false;
+  let firmware = null;      // manifest of the firmware on this server, null when there is none
+  let deviceFw = null;      // firmware version the panel reported last
 
   // ---------------------------------------------------------------- utilities
 
@@ -265,6 +268,7 @@
     $('#ssid-list').disabled = !connected || busy || $('#ssid-list').options.length <= 1;
     connBtn.textContent = connected ? 'Disconnect' : 'Connect';
     connBtn.disabled = busy && !connected;
+    $('#btn-install').disabled = busy;
   }
 
   function setConnState(kind, text) {
@@ -272,14 +276,20 @@
     connState.textContent = text;
   }
 
-  async function connect() {
-    let port;
+  /** Lets the user pick a port; null when they cancel. */
+  async function pickPort() {
     try {
-      port = await navigator.serial.requestPort();
+      return await navigator.serial.requestPort();
     } catch (e) {
       if (e.name !== 'NotFoundError') setStatus('error', `Couldn't select a port: ${escapeHtml(e.message)}`);
-      return; // user cancelled the picker
+      return null;
     }
+  }
+
+  /** Connects to a port, or lets the user pick one. `firstStart`: right after installing firmware. */
+  async function connect(port = null, { firstStart = false } = {}) {
+    port ??= await pickPort();
+    if (!port) return;
 
     const l = new SerialLink(port);
     let readyResolve;
@@ -315,15 +325,22 @@
     } catch (e) {
       busy = false;
       setConnState('off', 'Not connected');
-      setStatus('error', `Couldn't open the port: ${escapeHtml(e.message)}. Is another program (serial monitor) using it?`);
+      setStatus('error', `Couldn't open the port: ${escapeHtml(e.message)}. Is another program (serial monitor) using it? On Linux, your user must be in the <code>dialout</code> group.`);
       updateControls();
       return;
     }
     link = l;
     log('sys', `Port open at ${BAUD} baud`);
-    setStatus('busy', 'Waiting for the panel to report <code>ready</code>…');
+    setStatus('busy', firstStart
+      ? 'Starting the panel. The first start can take up to a minute…'
+      : 'Waiting for the panel to report <code>ready</code>…');
 
-    const gotReady = await Promise.race([ready, sleep(READY_TIMEOUT_MS).then(() => false)]);
+    let gotReady = await Promise.race([ready, sleep(READY_TIMEOUT_MS).then(() => false)]);
+    // It may have reported before the port was open, so ask as well.
+    for (const start = Date.now(); firstStart && link && !gotReady && Date.now() - start < FIRST_START_TIMEOUT_MS;) {
+      gotReady = await Promise.race([ready, l.send('info').then(() => true, () => false)]);
+      if (!gotReady) await sleep(250); // a request on a lost port fails at once
+    }
     if (!link) return;
     if (!gotReady) log('sys', 'No "ready" event yet, sending "info" anyway');
 
@@ -436,13 +453,15 @@
     return 'srv.address';
   }
 
-  /** Default address: the server's LAN IP (from /api/server-info), never localhost. */
+  /** Defaults from /api/server-info, else from the page's own address; never localhost. */
   async function loadServerDefaults() {
     let info = null;
     try {
       const res = await fetch('/api/server-info', { cache: 'no-store' });
       if (res.ok) info = await res.json();
     } catch { /* offline or opened from a file: fall back to the page host */ }
+    $('#local-only').hidden = !info?.localOnly || WalliCore.isBehindProxy(info, location.hostname);
+    if (!dirty && !link) srvInput.port().value = WalliCore.defaultPort(info, location);
     if (!srvInput.address().value) srvInput.address().value = WalliCore.defaultAddress(info, location.hostname);
     updateUrlPreview();
   }
@@ -546,6 +565,7 @@
   async function readAll(announce) {
     const info = await link.send('info');
     showInfo(info);
+    deviceFw = info.fw ?? null;
     const got = await link.send('get');
     fillForm(got.cfg ?? {});
     setStatus('ok', announce
@@ -639,11 +659,113 @@
     });
   }
 
+  // --------------------------------------------------------------- firmware
+
+  /** Offers the firmware that packaging/stage-firmware.sh put on this server, if any. */
+  async function loadFirmware() {
+    try {
+      const res = await fetch('/firmware/manifest.json', { cache: 'no-store' });
+      if (res.ok) firmware = FlashCore.parseManifest(await res.json());
+    } catch { /* same as no firmware */ }
+    $('#fw-text').innerHTML = firmware
+      ? 'For a new panel, or to update one. Turn the setup switch ON and plug the panel into this computer.'
+      : 'No firmware on this server. Build it with <code>pio run</code>, then run <code>packaging/stage-firmware.sh</code>.';
+    if (!firmware) return;
+    $('#install-version').textContent = firmware.version;
+    $('#btn-install').textContent = `Install firmware ${firmware.version}`;
+    $('#btn-install').hidden = !('serial' in navigator);
+  }
+
+  async function downloadFirmware() {
+    let res;
+    try {
+      // The checksum in the address keeps an older file in some cache out of the way.
+      res = await fetch(`/firmware/${firmware.file}?v=${firmware.sha256}`, { cache: 'no-store' });
+    } catch (e) {
+      throw new FlashCore.FlashError('download', e.message);
+    }
+    if (!res.ok) throw new FlashCore.FlashError('download', `HTTP ${res.status}`);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    await FlashCore.verifyImage(firmware, bytes);
+    return bytes;
+  }
+
+  async function loadFlasher() {
+    try {
+      return await import('/lib/esptool-js/bundle.js');
+    } catch (e) {
+      throw new FlashCore.FlashError('download', e.message);
+    }
+  }
+
+  function showProgress(percent) {
+    $('#fw-progress').hidden = percent === null;
+    if (percent === null) return;
+    $('#fw-bar').value = percent;
+    $('#fw-percent').textContent = `${percent}%`;
+  }
+
+  async function installFirmware() {
+    const dialog = $('#install-dialog');
+    $('#install-dirty').hidden = !dirty;
+    dialog.returnValue = '';
+    dialog.showModal();
+    await new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
+    if (dialog.returnValue !== 'confirm' || busy) return;
+
+    const port = link ? link.port : await pickPort();
+    if (!port) return;
+
+    const keepPage = (e) => e.preventDefault();
+    window.addEventListener('beforeunload', keepPage);
+    busy = true;
+    try {
+      const old = link;
+      link = null;
+      setConnState('wait', 'Installing…');
+      setStatus('busy', 'Loading the firmware…');
+      updateControls();
+      if (old) await old.close();
+      const [bytes, lib] = await Promise.all([downloadFirmware(), loadFlasher()]);
+
+      setStatus('busy', 'Preparing the panel…');
+      await FlashCore.install({
+        lib, port, bytes,
+        log: (line) => log('sys', line),
+        onProgress: (percent) => {
+          showProgress(percent);
+          setStatus('busy', 'Writing the firmware. Keep the USB cable connected…');
+        },
+      });
+    } catch (e) {
+      log('sys', `Installing failed: ${e.message}`);
+      setConnState('off', 'Not connected');
+      setStatus('error', escapeHtml(FlashCore.errorText(e)));
+      return;
+    } finally {
+      window.removeEventListener('beforeunload', keepPage);
+      showProgress(null);
+      busy = false;
+      updateControls();
+    }
+
+    deviceFw = null;
+    await connect(port, { firstStart: true });
+    if (deviceFw === firmware.version) {
+      setStatus('ok', `Firmware ${escapeHtml(firmware.version)} is installed and running. Enter the settings below, then click <b>Save</b>.`);
+    } else if (deviceFw) {
+      setStatus('error', `Firmware ${escapeHtml(firmware.version)} was written, but the panel reports ${escapeHtml(deviceFw)}. Try installing again.`);
+    } else {
+      setStatus('error', `Firmware ${escapeHtml(firmware.version)} was written, but the panel doesn't answer. Check that the setup switch is ON, press RST, then click <b>Connect</b>.`);
+    }
+  }
+
   // ------------------------------------------------------------------ wiring
 
   function init() {
     if (!('serial' in navigator)) {
-      $('#no-serial').hidden = false;
+      $('#tunnel').textContent = WalliCore.tunnelCommand(location.hostname, location.port);
+      $(window.isSecureContext ? '#no-serial' : '#insecure').hidden = false;
       connBtn.disabled = true;
       setStatus('error', 'Web Serial is required for setup. See the note above.');
     } else {
@@ -656,6 +778,7 @@
     }
 
     connBtn.addEventListener('click', () => (link ? disconnect() : connect()));
+    $('#btn-install').addEventListener('click', installFirmware);
     $('#btn-read').addEventListener('click', () => runCommand('Reading device…', () => readAll(false)));
     form.addEventListener('submit', (e) => { e.preventDefault(); save(); });
     $('#btn-scan').addEventListener('click', scan);
@@ -701,6 +824,7 @@
     input('maxFast').value = '5';
     for (const el of [srvInput.address(), srvInput.port(), srvInput.device()]) el.addEventListener('input', updateUrlPreview);
     loadServerDefaults();
+    loadFirmware();
     updateControls();
   }
 

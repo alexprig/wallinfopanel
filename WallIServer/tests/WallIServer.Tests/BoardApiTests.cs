@@ -34,12 +34,9 @@ public class BoardApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Board_StartsEmpty_AndIsSaved()
+    public async Task Board_IsSaved()
     {
         await _app.CreateDeviceAsync("hall");
-        var empty = await _admin.GetFromJsonAsync<JsonElement>("/api/devices/hall/board");
-        Assert.Equal(0, empty.GetProperty("components").GetArrayLength());
-
         // "type" last, defaults left out, background none.
         var res = await _admin.PutAsync("/api/devices/hall/board", Json(
             """{"components":[{"x":8,"y":8,"w":200,"h":40,"text":"{time}","align":"center","background":null,"type":"text"}]}"""));

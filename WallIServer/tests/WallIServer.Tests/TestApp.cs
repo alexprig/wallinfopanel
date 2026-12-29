@@ -139,8 +139,11 @@ public sealed class TestApp : WebApplicationFactory<Program>
         return c;
     }
 
-    /// <summary>Creates a device through the admin API and returns its token.</summary>
-    public async Task<string> CreateDeviceAsync(string id, object? extra = null)
+    /// <summary>
+    /// Creates a device through the admin API and returns its token. Its board is empty, so tests
+    /// start from a white panel, unless they ask for the default one.
+    /// </summary>
+    public async Task<string> CreateDeviceAsync(string id, object? extra = null, bool defaultBoard = false)
     {
         using var admin = Admin();
         var body = new Dictionary<string, object?> { ["id"] = id };
@@ -149,7 +152,19 @@ public sealed class TestApp : WebApplicationFactory<Program>
         var res = await admin.PostAsJsonAsync("/api/devices", body);
         res.EnsureSuccessStatusCode();
         var created = await res.Content.ReadFromJsonAsync<CreatedDto>();
+        if (!defaultBoard) await RemoveDefaultBoardAsync(id);
         return created!.Token;
+    }
+
+    /// <summary>As if the device had been created without a default board: no board file, no picture.</summary>
+    private async Task RemoveDefaultBoardAsync(string id)
+    {
+        using (await Store.AcquireAsync(id))
+        {
+            foreach (var image in (await Store.LoadBoardAsync(id)).Components.OfType<ImageComponent>())
+                Services.GetRequiredService<PictureStore>().Delete(image.PictureId);
+            File.Delete(Path.Combine(DataDir, "devices", id, "board.json"));
+        }
     }
 
     /// <summary>Saves the device's board directly, without the API.</summary>

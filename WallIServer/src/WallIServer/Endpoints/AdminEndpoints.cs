@@ -1,3 +1,4 @@
+using WallIServer.Boards;
 using WallIServer.Scheduling;
 using WallIServer.Security;
 using WallIServer.Storage;
@@ -64,7 +65,8 @@ public static class AdminEndpoints
         return Results.Ok(devices.Select(d => DeviceResponse.From(d, now)).ToList());
     }
 
-    private static async Task<IResult> CreateAsync(DeviceRequest? body, DeviceStore store, TimeProvider time, CancellationToken ct)
+    private static async Task<IResult> CreateAsync(DeviceRequest? body, DeviceStore store, PictureStore pictures,
+        DefaultBoard defaultBoard, TimeProvider time, ILogger<DefaultBoard> log, CancellationToken ct)
     {
         if (body is null) return BodyRequired();
         var errors = new Dictionary<string, string[]>();
@@ -85,11 +87,20 @@ public static class AdminEndpoints
 
         var token = Tokens.Generate();
         record.TokenHash = Tokens.Hash(token);
+        using (await pictures.LockReferencesAsync(ct))
         using (await store.AcquireAsync(record.Id, ct))
         {
             if (await store.LoadAsync(record.Id, ct) is not null)
                 return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Conflict",
                     detail: $"Device '{record.Id}' already exists.");
+            try
+            {
+                await store.SaveBoardAsync(record.Id, await defaultBoard.CreateAsync(now, ct), ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log.LogError(ex, "Device {Id}: no default board, it starts with an empty one", record.Id);
+            }
             await store.SaveAsync(record, ct);
         }
         return Results.Created($"/api/devices/{record.Id}", new CreateDeviceResponse(DeviceResponse.From(record, now), token));

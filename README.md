@@ -7,7 +7,8 @@ A battery-powered 5.79" 4-grey e-paper wall panel (Waveshare 792×272 + NodeMCU 
 | Folder | What |
 |--------|------|
 | [`WallISetup/`](WallISetup/) | ESP8266 firmware (C++, VS Code + PlatformIO). SETUP mode over USB, RUN mode with deep sleep |
-| [`WallIServer/`](WallIServer/) | .NET 10 server: device API, admin API (boards of texts, parameters, pictures and widgets such as [Open-Meteo](https://open-meteo.com/) weather, which gets the place's coordinates rounded to about 1 km, and shared iCal calendars; drawn in 4 greys), the Web Serial **setup page** at `/setup/` and the **admin page** at `/admin/` (devices, status, settings, board editor) |
+| [`WallIServer/`](WallIServer/) | .NET 10 server: device API, admin API (boards of texts, parameters, pictures and widgets such as [Open-Meteo](https://open-meteo.com/) weather, which gets the place's coordinates rounded to about 1 km, and shared iCal calendars; drawn in 4 greys), the Web Serial **setup page** at `/setup/` (installs the firmware and configures the panel) and the **admin page** at `/admin/` (devices, status, settings, board editor) |
+| [`packaging/`](packaging/) | Builds and tests the Debian package |
 | [`docs/protocol.md`](docs/protocol.md) | **The contract** between both: gray2 format, regions, HTTP headers, serial setup protocol |
 | [`docs/firmware-design.md`](docs/firmware-design.md) | Modes, setup switch, LED codes, memory plan |
 | [`docs/hardware-spec.md`](docs/hardware-spec.md) | Components, feasibility, energy budget, battery choice, wiring |
@@ -15,7 +16,38 @@ A battery-powered 5.79" 4-grey e-paper wall panel (Waveshare 792×272 + NodeMCU 
 | [`3d-modeling/`](3d-modeling/) | 3D-printed desk case: Fusion model, print-ready STLs, print and assembly guide |
 | [`samples/`](samples/) | Sample picture for the panel and the script that generates it |
 
-Quick start:
+## Installation
+
+For Debian 12 and 13, Ubuntu 22.04 and 24.04, and 64-bit Raspberry Pi OS based on them.
+
+1. Download the `.deb` for your machine from the [releases](https://github.com/alexprig/wallinfopanel/releases) (`arm64` for a Raspberry Pi, `amd64` for a PC) and install it:
+
+   ```bash
+   sudo apt install ./walliserver_*.deb
+   ```
+
+2. At first only the machine itself can reach the server. To let panels connect, set `WALLISERVER_ADDRESS=0.0.0.0` in `/etc/walliserver/walliserver.env`, then:
+
+   ```bash
+   sudo systemctl restart walliserver
+   ```
+
+3. The admin password is in the same file. You can change it there.
+4. Browsers allow USB access only on `localhost`. When the server is another machine, run this on the computer the panel is plugged into, and keep it running:
+
+   ```bash
+   ssh -L 5080:localhost:5080 user@server
+   ```
+
+5. Open `http://localhost:5080/admin/`, click **Add device** and copy its token.
+6. Turn the panel's setup switch **ON**, plug it in, and open `http://localhost:5080/setup/` in Chrome or Edge on a desktop. Click **Install firmware**.
+
+   If the browser runs on Linux, first run `sudo usermod -aG dialout $USER` and log in again, or it can't open the port.
+7. Enter Wi-Fi, server address, device ID and token, click **Save**, and turn the setup switch **OFF**. The panel shows a sample dashboard until you edit its board.
+
+Settings, upgrades and removal: [WallIServer/README.md](WallIServer/README.md#installed-server).
+
+**From source:**
 
 ```bash
 cd WallIServer && dotnet run --project src/WallIServer          # server on http://0.0.0.0:5080, setup page /setup/

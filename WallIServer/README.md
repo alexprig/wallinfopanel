@@ -5,9 +5,9 @@ Update server and setup page for the WallInfoPanel ESP8266 e-paper panel (792 ×
 - **Device endpoint** `GET /api/panel/{deviceId}`: draws the device's board and serves it as `gray2` (full image, the changed regions, or 304) plus parameter headers (`X-Interval`, a one-time `X-Next-Interval`, `X-Low-Batt-mV`, `X-Url`).
 - **Admin API** `/api/devices`, `/api/pictures`, `/api/parameters`: manage devices, their boards (texts, parameters, pictures and widgets) and the picture library, with PNG previews. Needs `X-Api-Key`.
 - **Widgets**: blocks on a board: `weather`, `calendar` (today's and the next days' events of shared iCal links) and `signal` (a numeric parameter as signal strength). [Short manuals](../README.md#widgets). [Weather data by Open-Meteo.com](https://open-meteo.com/) (free for non-commercial use); the coordinates of the chosen places, rounded to about 1 km, and the text of a place search are sent there. A calendar link can give access to a private calendar: it is kept in the board and never logged.
-- **Setup page** `/setup/`: configures a panel over USB with Web Serial. Needs no admin key.
+- **Setup page** `/setup/`: installs the firmware on a panel and configures it over USB with Web Serial. Needs no admin key.
 - **Admin page** `/admin/`: device list with status (last seen, battery, Wi-Fi signal, firmware, last error), editable settings, add device, new token, delete, a preview of each board and the board editor. Asks for the admin key once per browser tab.
-- **Server info** `GET /api/server-info`: the server's private LAN IPv4 addresses and port (public; used by the setup page to suggest the update URL).
+- **Server info** `GET /api/server-info`: the server's private LAN IPv4 addresses and port, and whether only its own machine can connect (public; used by the setup page to suggest the update URL).
 
 The contract is [`../docs/protocol.md`](../docs/protocol.md) (image format §1, device endpoint §2, serial protocol §3, error names §4, admin API §5).
 
@@ -23,14 +23,40 @@ cd src/WallIServer
 dotnet run                 # Development: admin key "dev-admin-key-change-me", listens on http://0.0.0.0:5080
 ```
 
-Production-style run:
+Production-style run (or install the [Debian package](#installed-server)):
 
 ```sh
 dotnet publish src/WallIServer -c Release -o out
-WallIServer__AdminApiKey='a-long-random-secret' ./out/WallIServer
+cd out && WallIServer__AdminApiKey='a-long-random-secret' ./WallIServer   # it looks for its pages in the current folder
 ```
 
 Then open `http://localhost:5080/setup/`. The panel reaches the server through its LAN address, e.g. `http://192.168.1.10:5080/api/panel/livingroom`, so allow port 5080 through the firewall.
+
+## Installed server
+
+The Debian package ([installation](../README.md#installation)) runs the server as the service `walliserver`, under its own user.
+
+| What | Where |
+|------|-------|
+| Settings | `/etc/walliserver/walliserver.env` |
+| Devices, boards, pictures | `/var/lib/walliserver` |
+| Program | `/usr/lib/walliserver` |
+| Log | `journalctl -u walliserver` |
+
+| Setting | Default | Meaning |
+|---------|---------|---------|
+| `WALLISERVER_ADDRESS` | `127.0.0.1` | IP address to listen on. `127.0.0.1` = this machine only, so panels can't connect. `0.0.0.0` = all networks |
+| `WALLISERVER_PORT` | `5080` | Port. Ports below 1024 work too |
+| `WallIServer__AdminApiKey` | random | Admin password (the admin key), at least 8 characters, plain ASCII, no space at the start or end. Use single quotes around spaces or special characters, double quotes if it contains an apostrophe. Without this line the server doesn't start |
+
+After a change: `sudo systemctl restart walliserver`. With a wrong address or port the server doesn't start; the log says why.
+
+- **Panels keep the address and port they were set up with.** After changing them, set the panels up again, or give them the new URL first (`pendingUrl`, below).
+- **A single LAN address** instead of `0.0.0.0`: the SSH tunnel must lead to it too, `ssh -L 5080:<address>:<port> user@server`. The setup page shows the command when you open it through that address.
+- **Firewall:** the package doesn't change it. Open the port if you use one.
+- **Upgrade:** install the new `.deb`. Settings and data stay.
+- **`apt remove`** keeps settings and data. **`apt purge` deletes both**, with all devices, boards and pictures.
+- **Move data from a development checkout:** stop the service, copy the content of `src/WallIServer/data` to `/var/lib/walliserver`, run `sudo chown -R walliserver:walliserver /var/lib/walliserver`, and start it again.
 
 ## Configuration
 
@@ -43,7 +69,7 @@ Then open `http://localhost:5080/setup/`. The panel reaches the server through i
 | `MaxVersionsPerDevice` | `8` | Image versions kept per device for region updates |
 | `RegionMaxRatio` | `0.6` | Regions are sent only if together they are `≤ ratio · 53856` bytes. Fast updates ignore it |
 
-The listen address is `Kestrel:Endpoints:Http:Url` (`http://0.0.0.0:5080`). Override it with `Kestrel__Endpoints__Http__Url=http://0.0.0.0:8080`.
+The listen address is `Kestrel:Endpoints:Http:Url` (`http://0.0.0.0:5080`). Override it with `Kestrel__Endpoints__Http__Url=http://0.0.0.0:8080`. It needs a port, and the host must be an IP address, `localhost` or `*`; the server refuses anything else, which Kestrel would take for "all networks".
 
 ### Storage layout
 
@@ -113,19 +139,22 @@ curl -s -D - -o /dev/null -H "Authorization: Bearer $TOKEN" -H 'If-None-Match: "
 ## Set up a panel (setup page)
 
 1. Slide the panel's setup switch to **SETUP** and plug it into USB.
-2. Open **`http://localhost:5080/setup/`** in Chrome or Edge on a desktop. Web Serial needs a secure context: `localhost` or HTTPS. A plain-HTTP LAN address won't work.
-3. Click **Connect** and pick "USB-SERIAL CH340". The page waits for the panel's `ready` event, then reads `info` and `get`.
-4. Fill in the fields. **Scan Wi-Fi** fills the SSID list. Under **Server**, enter **Address** (defaults to this server's LAN IP), **Port** (default 5080) and **Device ID**; the page shows the resulting `http://<address>:<port>/api/panel/<id>` and saves it. Paste the token from the admin page (**Add device** / **New token**). Fields showing "unchanged" (Wi-Fi password, token) keep their stored value unless you type something.
-5. Click **Save**. Then **Test Wi-Fi** / **Test update** if you like. Tests use the *saved* settings.
-6. Slide the switch back to **RUN**. The panel restarts and reports the result on its LED.
+2. Open **`http://localhost:5080/setup/`** in Chrome or Edge on a desktop. Web Serial needs a secure context: `localhost` or HTTPS. On a plain-HTTP LAN address the page shows the SSH command that makes it available on `localhost`.
+3. **New panel, or new firmware:** click **Install firmware** and pick "USB-SERIAL CH340". It takes about a minute, then the page connects by itself; continue with step 5. The settings on the panel stay. If the panel doesn't enter flashing mode, hold **FLASH**, press **RST**, release **FLASH** and try again.
+4. Click **Connect** and pick "USB-SERIAL CH340". The page waits for the panel's `ready` event, then reads `info` and `get`.
+5. Fill in the fields. **Scan Wi-Fi** fills the SSID list. Under **Server**, enter **Address** (defaults to this server's LAN IP), **Port** (defaults to this server's, or the one in the page's address) and **Device ID**; the page shows the resulting `http://<address>:<port>/api/panel/<id>` and saves it. Paste the token from the admin page (**Add device** / **New token**). Fields showing "unchanged" (Wi-Fi password, token) keep their stored value unless you type something.
+6. Click **Save**. Then **Test Wi-Fi** / **Test update** if you like. Tests use the *saved* settings.
+7. Slide the switch back to **RUN**. The panel restarts and reports the result on its LED.
 
 The log console shows the raw serial lines. Secrets are masked in the log.
+
+**Browser on Linux:** your user needs access to serial ports, on Debian and Ubuntu with `sudo usermod -aG dialout $USER` and a new login.
 
 ## Manage devices (admin page)
 
 Open **`http://localhost:5080/admin/`** and enter the admin key (`WallIServer:AdminApiKey`). It is kept in `sessionStorage` for that tab only.
 
-- **+ Add device**: id, name, interval, night pause, time zone, low-battery level. The token is shown once, with a copy button.
+- **+ Add device**: id, name, interval, night pause, time zone, low-battery level. Its board starts with a sample dashboard picture. The token is shown once, with a copy button.
 - Each card shows the status from the panel's last contact and refreshes every 30 s. "Last seen" turns red after 3 missed intervals.
 - "Last refresh" says whether the panel redraws fast or fully, and why. **Fast refreshes before a full one** overrides the panel's own setting; blank uses it.
 - **New token** invalidates the old one immediately; **Delete** asks you to type the device id.
@@ -149,6 +178,8 @@ dotnet test             # xUnit v3 on Microsoft.Testing.Platform (see global.jso
 node --test tests/js/   # page logic: URL builder, board editor
 ```
 
+- **Firmware on the setup page** of a checkout: run `pio run` in `WallISetup/`, then `packaging/stage-firmware.sh WallISetup/.pio/build/nodemcuv2/firmware.bin WallIServer/src/WallIServer/wwwroot/firmware` in the repository root. Without it the page says that there is no firmware.
+- **Debian package:** `packaging/build-deb.sh arm64 0.4.0 <firmware folder>` on a machine with `dpkg-deb`. CI builds and tests both architectures for every pull request; pushing a tag such as `v0.4.0` publishes them as a GitHub release.
 - In Development the OpenAPI document is at `/openapi/v1.json`.
 - `WallIServer.http` has sample requests for the VS Code REST Client and Rider/Visual Studio.
 
@@ -165,6 +196,7 @@ src/WallIServer/
   wwwroot/setup/  setup page (plain HTML/CSS/JS, Web Serial)
   wwwroot/admin/  admin page (device list, settings) and board editor
   wwwroot/js/  pure page logic, also loaded by node --test
+  wwwroot/lib/ esptool-js, for installing the firmware
 tests/WallIServer.Tests/
 tests/js/
 ```

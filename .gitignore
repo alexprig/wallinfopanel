@@ -10,3 +10,6 @@
 
 # superpowers plan workspaces
 .superpowers/
+
+# Packages built by packaging/build-deb.sh
+/dist/

@@ -1,0 +1,21 @@
+#!/bin/sh
+set -e
+
+if [ -d /run/systemd/system ]; then
+  systemctl --system daemon-reload > /dev/null || true
+fi
+
+if [ "$1" = remove ] && [ -x /usr/bin/deb-systemd-helper ]; then
+  deb-systemd-helper mask walliserver.service > /dev/null || true
+fi
+
+if [ "$1" = purge ]; then
+  if [ -x /usr/bin/deb-systemd-helper ]; then
+    deb-systemd-helper purge walliserver.service > /dev/null || true
+    deb-systemd-helper unmask walliserver.service > /dev/null || true
+  fi
+  rm -rf /etc/walliserver /var/lib/walliserver
+  if [ -x /usr/sbin/deluser ]; then
+    deluser --system --quiet walliserver > /dev/null || true
+  fi
+fi

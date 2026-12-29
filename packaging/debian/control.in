@@ -1,0 +1,13 @@
+Package: walliserver
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: alexprig <alexprig@users.noreply.github.com>
+Installed-Size: @INSTALLED_SIZE@
+Section: web
+Priority: optional
+Homepage: https://github.com/alexprig/wallinfopanel
+Depends: libc6, libgcc-s1, libstdc++6, libicu76 | libicu74 | libicu72 | libicu70, libssl3t64 | libssl3, tzdata, ca-certificates, adduser, init-system-helpers
+Description: server for WallInfoPanel e-paper wall panels
+ Draws the boards of WallInfoPanel panels and serves them over Wi-Fi. Includes
+ an admin page with a board editor, and a setup page that installs the firmware
+ on a panel and configures it over USB.

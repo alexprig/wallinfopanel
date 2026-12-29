@@ -38,6 +38,10 @@
     e.preventDefault();
     const key = $('#key-input').value.trim();
     if (!key) return;
+    if (!/^[ -~]+$/.test(key)) { // can't be sent in a header, and the server allows no such key
+      $('#key-error').textContent = 'The key has only plain ASCII characters, no accented letters.';
+      return;
+    }
     storage.set(key);
     $('#key-gate').hidden = true;
     onLockChange(false);

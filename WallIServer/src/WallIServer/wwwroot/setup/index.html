@@ -24,8 +24,14 @@
 
   <div id="no-serial" class="banner banner-error" hidden>
     <strong>Web Serial is not available in this browser.</strong>
-    Use Chrome or Edge on a desktop computer, and open this page via
-    <code>http://localhost:5080/setup/</code> or <code>https</code>.
+    Use Chrome or Edge on a desktop computer.
+  </div>
+
+  <div id="insecure" class="banner banner-error" hidden>
+    <strong>The browser allows USB access only on <code>localhost</code> or <code>https</code>.</strong>
+    <p>On the computer the panel is plugged into, run this command with your user name on the server:</p>
+    <pre id="tunnel" class="command"></pre>
+    <p>Keep it running, and open <a href="http://localhost:5080/setup/">http://localhost:5080/setup/</a> in Chrome or Edge.</p>
   </div>
 
   <div id="status" class="status status-info" role="status" aria-live="polite">
@@ -33,6 +39,18 @@
   </div>
 
   <main class="layout">
+    <section id="fw-card" class="card fw-card" aria-labelledby="fw-title">
+      <div>
+        <h2 id="fw-title">Firmware</h2>
+        <p id="fw-text" class="hint">Looking for firmware on this server…</p>
+      </div>
+      <button id="btn-install" type="button" class="btn" hidden>Install firmware</button>
+      <div id="fw-progress" class="fw-progress" hidden>
+        <progress id="fw-bar" max="100" aria-label="Writing the firmware"></progress>
+        <span id="fw-percent"></span>
+      </div>
+    </section>
+
     <section class="card" aria-labelledby="cfg-title">
       <div class="card-head">
         <h2 id="cfg-title">Configuration</h2>
@@ -123,6 +141,11 @@
           <input id="f-url" name="url" type="hidden">
           <p class="url-line">Update URL: <output id="url-preview" for="f-srv-address f-srv-port f-srv-device">—</output></p>
           <small class="hint">Always plain <code>http://</code>. The panel can't reach <code>localhost</code>: use the server's LAN IP. The device ID must match a device on the <a href="/admin/">admin page</a>.</small>
+          <div id="local-only" class="banner banner-warn" hidden>
+            This server only accepts connections from its own machine, so panels can't reach it directly. Set
+            <code>WALLISERVER_ADDRESS</code> in <code>/etc/walliserver/walliserver.env</code> and restart the service.
+            If a reverse proxy forwards to it, open this page through the proxy, or enter the proxy's address and port here.
+          </div>
           <div id="url-warning" class="banner banner-warn" hidden>
             The panel's saved URL doesn't match http://address:port/api/panel/id — saving will replace it.
           </div>
@@ -233,9 +256,22 @@
     </form>
   </dialog>
 
+  <dialog id="install-dialog">
+    <form method="dialog">
+      <h3>Install firmware <span id="install-version"></span>?</h3>
+      <p>Wi-Fi and the other settings stored on the panel stay. It takes about a minute; keep the USB cable connected.</p>
+      <p id="install-dirty" hidden><b>Note:</b> unsaved changes in the form will be lost.</p>
+      <div class="actions">
+        <button value="cancel" class="btn">Cancel</button>
+        <button value="confirm" class="btn btn-primary" autofocus>Install</button>
+      </div>
+    </form>
+  </dialog>
+
   <footer class="foot">WallIServer · protocol v2 · the setup page needs no admin key</footer>
 
   <script src="../js/walli-core.js"></script>
+  <script src="../js/flash-core.js"></script>
   <script src="setup.js"></script>
 </body>
 </html>

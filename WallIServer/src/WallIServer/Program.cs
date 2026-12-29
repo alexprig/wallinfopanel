@@ -8,6 +8,8 @@ using WallIServer.Widgets.Calendar;
 using WallIServer.Widgets.Signal;
 using WallIServer.Widgets.Weather;
 
+WrongSettings.ExitWithCode();
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOptions<WallIServerOptions>()
@@ -25,6 +27,7 @@ builder.Services.AddSingleton<ParameterCatalog>();
 builder.Services.AddSingleton<WidgetCatalog>();
 builder.Services.AddSingleton<WidgetSettingsStore>();
 builder.Services.AddSingleton<BoardService>();
+builder.Services.AddSingleton<DefaultBoard>();
 builder.Services.AddHttpClient(OpenMeteoClient.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddSingleton<IWeatherSource, OpenMeteoClient>();
 builder.Services.AddSingleton<WeatherCache>();
@@ -46,6 +49,11 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+if (app.Configuration[ListenAddress.ConfigKey] is { } url && ListenAddress.Problem(url) is { } problem)
+{
+    throw new WrongSettingException(problem);
+}
+
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
@@ -56,7 +64,11 @@ if (app.Environment.IsDevelopment())
 
 // Setup page: /setup/ → wwwroot/setup/index.html
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    // Browsers ask every time (304 if unchanged), so an upgrade never mixes old and new scripts.
+    OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache",
+});
 app.MapGet("/", () => Results.Redirect("/setup/")).ExcludeFromDescription();
 
 app.MapPanelEndpoint();

@@ -21,7 +21,7 @@ public static class BoardEndpoints
             .WithTags("Boards")
             .ProducesProblem(StatusCodes.Status401Unauthorized);
 
-        g.MapGet("/devices/{id}/board", GetBoardAsync).WithName("GetBoard").WithSummary("The device's board; empty until one is saved.");
+        g.MapGet("/devices/{id}/board", GetBoardAsync).WithName("GetBoard").WithSummary("The device's board. A new device starts with a default picture.");
         g.MapPut("/devices/{id}/board", SaveBoardAsync).WithName("SaveBoard").WithSummary("Replace the device's board.")
             .Accepts<Board>("application/json").ProducesValidationProblem();
         g.MapPost("/devices/{id}/board/preview", PreviewAsync).WithName("PreviewBoard")

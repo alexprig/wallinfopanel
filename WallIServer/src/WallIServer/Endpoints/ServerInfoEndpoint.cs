@@ -3,6 +3,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using WallIServer.Security;
 
 namespace WallIServer.Endpoints;
 
@@ -16,14 +17,22 @@ public static class ServerInfoEndpoint
 
     public static IEndpointRouteBuilder MapServerInfoEndpoint(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/server-info", (IServer server, IConfiguration config) => Results.Ok(new
+        app.MapGet("/api/server-info", (IServer server, IConfiguration config) =>
             {
-                addresses = LanAddresses(NetworkInterface.GetAllNetworkInterfaces()),
-                port = ListeningPort(server, config),
-            }))
+                var urls = ListeningUrls(server, config);
+                var localOnly = IsLocalOnly(urls);
+                return Results.Ok(new
+                {
+                    addresses = localOnly ? []
+                        : OnlyAddress(urls) is { } only ? SelectLanAddresses([only])
+                        : LanAddresses(NetworkInterface.GetAllNetworkInterfaces()),
+                    port = ListeningPort(server, config),
+                    localOnly,
+                });
+            })
             .WithName("GetServerInfo")
             .WithTags("Server")
-            .WithSummary("LAN IPv4 addresses and listening port of this server (public).");
+            .WithSummary("LAN IPv4 addresses and listening port of this server, and whether only its own machine can connect (public).");
         return app;
     }
 
@@ -63,6 +72,23 @@ public static class ServerInfoEndpoint
         return b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168);
     }
 
+    /// <summary>The bound addresses, else the configured one.</summary>
+    private static IReadOnlyCollection<string> ListeningUrls(IServer server, IConfiguration config)
+    {
+        if (server.Features.Get<IServerAddressesFeature>()?.Addresses is { Count: > 0 } bound) return [.. bound];
+        return config[ListenAddress.ConfigKey] is { } configured ? [configured] : [];
+    }
+
+    /// <summary>The IPv4 address when the server listens on just that one; null when it listens on more.</summary>
+    private static string? OnlyAddress(IReadOnlyCollection<string> urls) =>
+        urls.Count == 1 && Uri.TryCreate(urls.First(), UriKind.Absolute, out var uri)
+            && IPAddress.TryParse(uri.Host, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork && !ip.Equals(IPAddress.Any)
+            ? uri.Host : null;
+
+    /// <summary>True when every address is a loopback one, so panels can't reach the server.</summary>
+    internal static bool IsLocalOnly(IReadOnlyCollection<string> urls) =>
+        urls.Count > 0 && urls.All(u => Uri.TryCreate(u, UriKind.Absolute, out var uri) && uri.IsLoopback); // "*" and "+" are no Uri
+
     /// <summary>First bound http:// port, else the configured Kestrel endpoint's port, else 5080.</summary>
     internal static int ListeningPort(IServer server, IConfiguration config)
     {
@@ -71,7 +97,7 @@ public static class ServerInfoEndpoint
         {
             if (TryPort(address, out var port)) return port;
         }
-        return TryPort(config["Kestrel:Endpoints:Http:Url"], out var configured) ? configured : DefaultPort;
+        return TryPort(config[ListenAddress.ConfigKey], out var configured) ? configured : DefaultPort;
     }
 
     private static bool TryPort(string? url, out int port)

@@ -484,3 +484,6 @@ $RECYCLE.BIN/
 # WallIServer runtime data (device settings, token hashes, images)
 src/WallIServer/data/
 data/
+
+# Firmware for the setup page, made by packaging/stage-firmware.sh
+src/WallIServer/wwwroot/firmware/

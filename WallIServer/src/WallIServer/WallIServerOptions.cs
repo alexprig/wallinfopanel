@@ -7,9 +7,14 @@ public sealed class WallIServerOptions
 {
     public const string SectionName = "WallIServer";
 
-    /// <summary>Required. Value expected in the <c>X-Api-Key</c> header of every admin request.</summary>
+    /// <summary>
+    /// Required. Value expected in the <c>X-Api-Key</c> header of every admin request, so only what browsers
+    /// can send there and the admin page doesn't trim.
+    /// </summary>
     [Required(AllowEmptyStrings = false)]
     [MinLength(8)]
+    [RegularExpression("^[!-~]([ -~]*[!-~])?$",
+        ErrorMessage = "The admin key (admin password) may only contain plain ASCII characters, and no space at its start or end.")]
     public string AdminApiKey { get; set; } = "";
 
     /// <summary>Root of the file storage (relative paths resolve against the content root).</summary>
