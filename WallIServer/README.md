@@ -146,6 +146,8 @@ curl -s -D - -o /dev/null -H "Authorization: Bearer $TOKEN" -H 'If-None-Match: "
 6. Click **Save**. Then **Test Wi-Fi** / **Test update** if you like. Tests use the *saved* settings.
 7. Slide the switch back to **RUN**. The panel restarts and reports the result on its LED.
 
+**R&D** (firmware 0.5.0 or newer) tries what the panel can do: update one region or the whole screen with different refresh methods, on test pictures. Start with **Draw base picture**. The next normal update brings the real picture back.
+
 The log console shows the raw serial lines. Secrets are masked in the log.
 
 **Browser on Linux:** your user needs access to serial ports, on Debian and Ubuntu with `sudo usermod -aG dialout $USER` and a new login.

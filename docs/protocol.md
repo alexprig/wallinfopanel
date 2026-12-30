@@ -111,13 +111,14 @@ A `200` with an `X-Format` other than `gray2`, a missing or wrong `Content-Lengt
 
 | `cmd` | Extra request fields | Success response fields |
 |-------|----------------------|-------------------------|
-| `info` | — | `fw`, `mac`, `chip` (`"ESP8266"`), `flash` (bytes), `heap` (bytes), `batt_mV`, `hasImage` (bool), `etag` (string, may be empty) |
+| `info` | — | `fw`, `mac`, `chip` (`"ESP8266"`), `flash` (bytes), `heap` (bytes), `batt_mV`, `hasImage` (bool), `etag` (string, may be empty), `rnd` (`true` when the firmware has the `rnd` command) |
 | `get` | — | `cfg`: the configuration object (§3.1), with secrets replaced by `"***"` when set or `""` when unset |
 | `set` | `cfg`: full or partial configuration object | — . A secret field that is absent, empty or `"***"` keeps its stored value. Validation errors: `err:"invalid"`, `field`, `msg` |
 | `scan` | — | `nets`: `[{"ssid","rssi","ch","enc"}]`, sorted by RSSI, duplicates removed |
 | `test_wifi` | — | `ip`, `rssi`, `ms`. Failure: `err` = error name (§4) |
 | `test_update` | — | `http` (status code), `bytes`, `region` (bool), `interval`, `ms`. Runs one complete update cycle (fetch + store + redraw). Failure: `err` = error name |
 | `test_display` | — | `ms`. Draws a test pattern (4 grey bars + text) |
+| `rnd` | `op` and its fields (§3.2) | `ms` (whole test), `refreshMs` (only while the panel was drawing), `noFlash` (no-flash updates since the last full refresh). Since firmware 0.5.0 |
 | `factory_reset` | `confirm: true` | — . Erases the configuration and the stored image |
 | `reboot` | — | — . The device answers, then restarts |
 | `run` | — | `interval`. The device answers, runs one update cycle (like an init run, with LED result code), then deep-sleeps. The next boot follows the switches: with the setup (CH340) switch still ON it comes back in setup mode. Fails with `no_config` when nothing is saved. Not on the setup page: the switch is the way to leave setup |
@@ -142,6 +143,19 @@ String limits are in **bytes** (UTF-8), so non-ASCII letters count as 2 or more.
 | `lowBatt_mV` | int | 2800 … 4200 | 3300 |
 | `battScale_mV` | int | 1000 … 15000. Battery mV that reads as 1023 on A0 (depends on the divider) | 4200 |
 | `maxFast` | int | 1 … 50. Fast refreshes in a row before a full one; the server can override it. Since firmware 0.4.0 | 5 |
+
+### 3.2 R&D tests (`rnd`)
+The panel draws a test picture itself and shows it with the chosen refresh method. Afterwards it forgets the stored image's ETag, so the next update loads the real picture. Design: [`specs/2026-12-30-panel-rnd-design.md`](specs/2026-12-30-panel-rnd-design.md).
+
+| `op` | Fields | What |
+|------|--------|------|
+| `base` | — | Text and the four grey levels, 4-grey refresh |
+| `region` | `fill`, `x`, `y`, `w`, `h`, `pulse` | Changes only this region (§1.1 rules: `x` and `w` are multiples of 8). `greys` uses the experimental grey waveform with `pulse` 1 … 15 (default 3); other fills use the no-flash refresh |
+| `screen` | `fill`, `method` | Whole screen |
+| `clean` | — | Black, then white, normal refresh |
+
+`fill`: `black`, `white`, `invert`, `checker`, `text`, `greys`. `method`: `grey4`, `normal`, `quick`, `noflash`; the last three show greys as dots.
+Errors: `invalid` with `field`, `no_base` (the picture on the panel is unknown: run `base` first), `storage`, `display`.
 
 ---
 

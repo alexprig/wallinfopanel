@@ -57,6 +57,7 @@ LED error codes: 2 not configured · 3 Wi-Fi not found · 4 Wi-Fi password · 5 
 | `src/Cycle.cpp` | Wi-Fi → HTTP → flash → redraw, shared by RUN mode and `test_update` |
 | `src/Net.cpp` | Wi-Fi fast connect (RTC cache), HTTP request, body → new image file (full, or old image with regions replaced) |
 | `src/Epd579.cpp`, `src/epd579_lut.h` | Panel driver: 4-grey refresh ported from Waveshare `EPD_5in79.c`, fast black/white refresh from GxEPD2 |
+| `src/PanelTest.cpp` | R&D tests from the setup page: regions and whole-screen refresh methods |
 | `src/Screens.cpp` | Text and test-pattern screens rendered in 16-row strips into the image file |
 | `src/Storage.cpp` | LittleFS: `/config.json`, `/img.g2` (53,856 B, plane 0 ‖ plane 1), `/img.meta` (ETag) |
 | `src/Rtc.cpp`, `src/Led.cpp` | RTC memory state, LED patterns |
@@ -65,6 +66,7 @@ LED error codes: 2 not configured · 3 Wi-Fi not found · 4 Wi-Fi password · 5 
 ## Not yet verified on hardware
 - The 4-grey output and grey-level order on the real panel (mapping taken from Waveshare's reference driver).
 - The fast refresh: duration, unchanged greys staying clean, and the seam between the two controllers (x ≈ 392–400).
+- The R&D methods: normal and quick black/white, and above all the grey region with its own waveform (direction, strength, evenness).
 - `kBusySettleMs` = 20 ms after BUSY (Waveshare uses 200 ms). Raise it in `Epd579.cpp` if refreshes misbehave.
 - RX-based setup detection and the automatic restart when the switch goes OFF.
 - Real deep-sleep current and the battery reading.

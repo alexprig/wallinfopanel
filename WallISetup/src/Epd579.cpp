@@ -2,6 +2,7 @@
 
 #include <Gray2.h>
 #include <LittleFS.h>
+#include <PanelRnd.h>
 #include <SPI.h>
 
 #include "Log.h"
@@ -43,6 +44,10 @@ void allLinesLow() {
     digitalWrite(p, LOW);
   }
   pinMode(PIN_EPD_DC, INPUT);
+}
+
+bool readRow(File& f, uint8_t plane, uint16_t y, uint8_t* row) {
+  return f.seek(gray2::rowOffset(plane, y), SeekSet) && f.read(row, gray2::kRowBytes) == gray2::kRowBytes;
 }
 }  // namespace
 
@@ -139,6 +144,15 @@ bool Epd579::setWindows() {
   return true;
 }
 
+void Epd579::loadLut(const uint8_t* lut) {
+  command(0x32);
+  data(lut, 227);
+  commandWithData(0x3F, {lut[227]});
+  commandWithData(0x03, {lut[228]});
+  commandWithData(0x04, {lut[229], lut[230], lut[231]});
+  commandWithData(0x2C, {lut[232]});
+}
+
 bool Epd579::init4Gray() {
   if (!begin()) return false;
   commandWithData(0x0C, {0x8B, 0x9C, 0xA6, 0x0F});  // booster soft start
@@ -147,17 +161,11 @@ bool Epd579::init4Gray() {
 
   if (!setWindows()) return false;
 
-  // 4-grey waveform.
-  command(0x32);
-  data(EPD579_LUT_4GRAY, 227);
-  commandWithData(0x3F, {EPD579_LUT_4GRAY[227]});
-  commandWithData(0x03, {EPD579_LUT_4GRAY[228]});
-  commandWithData(0x04, {EPD579_LUT_4GRAY[229], EPD579_LUT_4GRAY[230], EPD579_LUT_4GRAY[231]});
-  commandWithData(0x2C, {EPD579_LUT_4GRAY[232]});
+  loadLut(EPD579_LUT_4GRAY);
   return true;
 }
 
-bool Epd579::writePlane(File& f, uint8_t cmd, uint8_t plane, uint8_t firstByte) {
+bool Epd579::writeHalf(uint8_t cmd, uint8_t firstByte, const RowSource& source) {
   uint8_t row[gray2::kRowBytes];
   command(cmd);
   SPI.beginTransaction(kSpi);
@@ -165,7 +173,7 @@ bool Epd579::writePlane(File& f, uint8_t cmd, uint8_t plane, uint8_t firstByte) 
   digitalWrite(PIN_EPD_CS, LOW);
   bool ok = true;
   for (uint16_t y = 0; y < gray2::kHeight && ok; ++y) {
-    ok = f.seek(gray2::rowOffset(plane, y), SeekSet) && f.read(row, sizeof row) == sizeof row;
+    ok = source(y, row);
     if (ok) spiWriteAligned(row + firstByte, gray2::kHalfBytes);  // +49 is unaligned
     if ((y & 0x1F) == 0) yield();
   }
@@ -173,6 +181,14 @@ bool Epd579::writePlane(File& f, uint8_t cmd, uint8_t plane, uint8_t firstByte) 
   SPI.endTransaction();
   if (!ok) LOGF("EPD: image file read failed\n");
   return ok;
+}
+
+bool Epd579::writeRam(uint8_t cmd, const RowSource& source) {
+  return writeHalf(cmd, 0, source) && writeHalf(cmd | 0x80, gray2::kSlaveFirstByte, source);
+}
+
+bool Epd579::writePlane(File& f, uint8_t cmd, uint8_t plane, uint8_t firstByte) {
+  return writeHalf(cmd, firstByte, [&](uint16_t y, uint8_t* row) { return readRow(f, plane, y, row); });
 }
 
 bool Epd579::writeImage(File& f) {
@@ -193,7 +209,7 @@ void Epd579::sleep() {
   delay(5);
 }
 
-bool Epd579::showFile(const char* path) {
+bool Epd579::showFile(const char* path, uint32_t* refreshMs) {
   File f = LittleFS.open(path, "r");
   if (!f || f.size() != gray2::kImageBytes) {
     LOGF("EPD: %s missing or wrong size\n", path);
@@ -201,7 +217,10 @@ bool Epd579::showFile(const char* path) {
   }
   [[maybe_unused]] const uint32_t t0 = millis();
   powerOn();
-  bool ok = init4Gray() && writeImage(f) && refresh();
+  bool ok = init4Gray() && writeImage(f);
+  const uint32_t refreshStart = millis();
+  ok = ok && refresh();
+  if (refreshMs) *refreshMs = millis() - refreshStart;
   f.close();
   if (ok) sleep();
   powerOff();
@@ -240,4 +259,121 @@ bool Epd579::showFast(const char* newPath, const char* oldPath) {
   powerOff();
   LOGF("EPD: fast %s in %lu ms\n", ok ? "ok" : "FAILED", static_cast<unsigned long>(millis() - t0));
   return ok;
+}
+
+// ------------------------------------------------------------------ R&D tests
+
+bool Epd579::activate(uint8_t mode, uint32_t timeoutMs, uint32_t& refreshMs) {
+  commandWithData(0x22, {mode});
+  command(0x20);  // master activation
+  const uint32_t t0 = millis();
+  delay(1);       // >= 200 us before polling BUSY
+  const bool ok = waitIdle(timeoutMs);
+  refreshMs += millis() - t0;
+  return ok;
+}
+
+bool Epd579::finish(bool ok) {
+  if (ok) sleep();
+  powerOff();
+  return ok;
+}
+
+bool Epd579::showMono(const char* path, bool quick, uint32_t& refreshMs) {
+  refreshMs = 0;
+  File f = LittleFS.open(path, "r");
+  if (!f || f.size() != gray2::kImageBytes) return false;
+  powerOn();
+  bool ok = begin();
+  if (ok) commandWithData(0x18, {0x80});  // built-in temperature sensor
+  if (ok && quick) {
+    // Waveshare's fast mode: at a pretended 100 degrees C the controller picks a shorter waveform.
+    uint32_t loadMs = 0;
+    ok = activate(0xB1, kInitBusyTimeoutMs, loadMs);
+    if (ok) {
+      commandWithData(0x1A, {0x64, 0x00});
+      ok = activate(0x91, kInitBusyTimeoutMs, loadMs);
+    }
+  }
+  const RowSource image = [&](uint16_t y, uint8_t* row) { return readRow(f, 1, y, row); };
+  ok = ok && setWindows() && writeRam(0x24, image) && writeRam(0x26, image);
+  if (ok) {
+    commandWithData(0x21, {0x40, 0x10});  // ignore the old picture, two controllers
+    ok = activate(quick ? 0xC7 : 0xF7, kBusyTimeoutMs, refreshMs);
+  }
+  return finish(ok);
+}
+
+// Same sequence as showFast.
+bool Epd579::noFlashPass(const RowSource& now, const RowSource& old, uint32_t& refreshMs) {
+  if (!begin() || !setWindows()) return false;
+  commandWithData(0x18, {0x80});
+  if (!writeRam(0x24, now) || !writeRam(0x26, old)) return false;
+  commandWithData(0x3C, {0x80});
+  commandWithData(0x21, {0x00, 0x10});
+  return activate(0xFF, kFastBusyTimeoutMs, refreshMs);
+}
+
+bool Epd579::showFastFromGrey(const char* newPath, const char* oldPath, uint32_t& refreshMs) {
+  refreshMs = 0;
+  File now = LittleFS.open(newPath, "r");
+  File old = LittleFS.open(oldPath, "r");
+  if (!now || !old || now.size() != gray2::kImageBytes || old.size() != gray2::kImageBytes) return false;
+  powerOn();
+  const RowSource newRow = [&](uint16_t y, uint8_t* row) { return readRow(now, 1, y, row); };
+  const RowSource oldRow = [&](uint16_t y, uint8_t* row) {
+    uint8_t old0[gray2::kRowBytes], new0[gray2::kRowBytes], new1[gray2::kRowBytes];
+    if (!readRow(old, 0, y, old0) || !readRow(old, 1, y, row) || !readRow(now, 0, y, new0) ||
+        !readRow(now, 1, y, new1)) {
+      return false;
+    }
+    for (uint8_t i = 0; i < gray2::kRowBytes; ++i) row[i] = rnd::fastOldByte(old0[i], row[i], new0[i], new1[i]);
+    return true;
+  };
+  return finish(noFlashPass(newRow, oldRow, refreshMs));
+}
+
+bool Epd579::showGreyRegion(const char* path, const gray2::Region& region, uint8_t pulse, uint32_t& refreshMs) {
+  refreshMs = 0;
+  uint8_t lut[rnd::kLutBytes];
+  File f = LittleFS.open(path, "r");
+  if (!f || f.size() != gray2::kImageBytes || !rnd::greyRegionLut(pulse, EPD579_LUT_4GRAY, lut)) return false;
+
+  // The picture with the region filled with `value`: equal bytes in both RAMs outside it, so only the
+  // region is driven.
+  const auto filled = [&](uint8_t value) -> RowSource {
+    return [&f, &region, value](uint16_t y, uint8_t* row) {
+      if (!readRow(f, 1, y, row)) return false;
+      if (gray2::regionCoversRow(region, y)) memset(row + region.x / 8, value, region.w / 8);
+      return true;
+    };
+  };
+  // The region's levels, with white (= not driven) everywhere else.
+  const auto levels = [&](uint8_t plane) -> RowSource {
+    return [&f, &region, plane](uint16_t y, uint8_t* row) {
+      if (!gray2::regionCoversRow(region, y)) {
+        memset(row, 0xFF, gray2::kRowBytes);
+        return true;
+      }
+      if (!readRow(f, plane, y, row)) return false;
+      const uint8_t first = region.x / 8, end = first + region.w / 8;
+      memset(row, 0xFF, first);
+      memset(row + end, 0xFF, gray2::kRowBytes - end);
+      return true;
+    };
+  };
+
+  powerOn();
+  bool ok = noFlashPass(filled(0x00), filled(0xFF), refreshMs) &&  // all black, then all white: an even start
+            noFlashPass(filled(0xFF), filled(0x00), refreshMs) && begin();
+  if (ok) {
+    commandWithData(0x0C, {0x8B, 0x9C, 0xA6, 0x0F});  // booster soft start, as for 4-grey
+    commandWithData(0x3C, {0x80});                    // border: leave it alone
+    ok = waitIdle(kInitBusyTimeoutMs) && setWindows();
+  }
+  if (ok) {
+    loadLut(lut);
+    ok = writeRam(0x24, levels(0)) && writeRam(0x26, levels(1)) && activate(0xCF, kBusyTimeoutMs, refreshMs);
+  }
+  return finish(ok);
 }

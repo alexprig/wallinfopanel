@@ -8,6 +8,7 @@
 #include "Config.h"
 #include "Errors.h"
 #include "Gray2.h"
+#include "PanelRnd.h"
 #include "Params.h"
 #include "BootMode.h"
 
@@ -515,6 +516,104 @@ static void test_boot_mode_forced_run_build() {
   TEST_ASSERT_TRUE(decideBootMode(true, true, true) == BootMode::Run);
 }
 
+// ------------------------------------------------------------------ panel R&D tests
+
+static void test_rnd_names() {
+  rnd::Fill f;
+  TEST_ASSERT_TRUE(rnd::parseFill("greys", f) && f == rnd::Fill::Greys);
+  TEST_ASSERT_TRUE(rnd::parseFill("invert", f) && f == rnd::Fill::Invert);
+  TEST_ASSERT_FALSE(rnd::parseFill("pink", f));
+  TEST_ASSERT_FALSE(rnd::parseFill(nullptr, f));
+  rnd::Method m;
+  TEST_ASSERT_TRUE(rnd::parseMethod("noflash", m) && m == rnd::Method::NoFlash);
+  TEST_ASSERT_TRUE(rnd::parseMethod("grey4", m) && m == rnd::Method::Grey4);
+  TEST_ASSERT_FALSE(rnd::parseMethod("", m));
+}
+
+static void checkFill(rnd::Fill fill, const gray2::Region& r, uint16_t bx, uint16_t y, bool mono, uint8_t want0,
+                      uint8_t want1) {
+  uint8_t p0 = 0x0F, p1 = 0x33;  // levels 0 0 2 2 1 1 3 3
+  rnd::fillByte(fill, r, bx, y, 0xA5, mono, p0, p1);
+  TEST_ASSERT_EQUAL_HEX8(want0, p0);
+  TEST_ASSERT_EQUAL_HEX8(want1, p1);
+}
+
+static void test_rnd_fill_black_white() {
+  const gray2::Region r{80, 10, 64, 40};
+  checkFill(rnd::Fill::Black, r, 10, 10, false, 0x00, 0x00);
+  checkFill(rnd::Fill::White, r, 10, 10, false, 0xFF, 0xFF);
+  checkFill(rnd::Fill::Text, r, 10, 10, false, 0xA5, 0xA5);
+  checkFill(rnd::Fill::Invert, r, 10, 10, false, 0xCC, 0xCC);  // light grey counts as white, dark as black
+  // Checkerboard of 8x8 px, starting black in the region's corner.
+  checkFill(rnd::Fill::Checker, r, 10, 10, false, 0x00, 0x00);
+  checkFill(rnd::Fill::Checker, r, 11, 10, false, 0xFF, 0xFF);
+  checkFill(rnd::Fill::Checker, r, 10, 18, false, 0xFF, 0xFF);
+}
+
+static void test_rnd_fill_greys() {
+  const gray2::Region wide{80, 10, 64, 40};  // four bars of 16 px
+  checkFill(rnd::Fill::Greys, wide, 10, 10, false, 0x00, 0x00);
+  checkFill(rnd::Fill::Greys, wide, 12, 10, false, 0xFF, 0x00);
+  checkFill(rnd::Fill::Greys, wide, 14, 10, false, 0x00, 0xFF);
+  checkFill(rnd::Fill::Greys, wide, 17, 49, false, 0xFF, 0xFF);
+  const gray2::Region narrow{80, 10, 8, 40};  // too narrow for bars side by side: stacked
+  checkFill(rnd::Fill::Greys, narrow, 10, 10, false, 0x00, 0x00);
+  checkFill(rnd::Fill::Greys, narrow, 10, 20, false, 0xFF, 0x00);
+  checkFill(rnd::Fill::Greys, narrow, 10, 49, false, 0xFF, 0xFF);
+}
+
+static void test_rnd_greys_as_dots() {
+  const gray2::Region r{0, 0, 32, 8};
+  checkFill(rnd::Fill::Greys, r, 1, 0, true, 0x00, 0x00);  // dark: 1 of 4 pixels white
+  checkFill(rnd::Fill::Greys, r, 1, 1, true, 0x55, 0x55);
+  checkFill(rnd::Fill::Greys, r, 2, 0, true, 0xFF, 0xFF);  // light: 3 of 4
+  checkFill(rnd::Fill::Greys, r, 2, 1, true, 0xAA, 0xAA);
+}
+
+static void test_rnd_fast_old_drives_greys_that_become_black_or_white() {
+  // Old levels 0 1 2 3 0 1 2 3 (plane 0 = 0x55, plane 1 = 0x33) -> white: all but white are driven.
+  TEST_ASSERT_EQUAL_HEX8(0x11, rnd::fastOldByte(0x55, 0x33, 0xFF, 0xFF));
+  // -> black: all but black are driven.
+  TEST_ASSERT_EQUAL_HEX8(0x77, rnd::fastOldByte(0x55, 0x33, 0x00, 0x00));
+  // Unchanged: old equals the new plane 1, so nothing is driven and greys stay.
+  TEST_ASSERT_EQUAL_HEX8(0x33, rnd::fastOldByte(0x55, 0x33, 0x55, 0x33));
+}
+
+// Frames that block `lut` (0 = VCOM, then levels 0-3) spends on voltage code `vs`.
+static int lutFrames(const uint8_t* w, int lut, uint8_t vs) {
+  int frames = 0;
+  for (int i = 1; i <= 4; ++i) {
+    const uint8_t b = w[lut * 42 + i];
+    if ((b >> 6) == vs) frames += b & 0x3F;
+  }
+  return frames;
+}
+
+static void test_rnd_grey_region_lut() {
+  uint8_t base[rnd::kLutBytes], w[rnd::kLutBytes];
+  for (size_t i = 0; i < sizeof base; ++i) base[i] = uint8_t(i);
+  memset(w, 0xEE, sizeof w);
+  TEST_ASSERT_FALSE(rnd::greyRegionLut(0, base, w));
+  TEST_ASSERT_FALSE(rnd::greyRegionLut(16, base, w));
+  TEST_ASSERT_EQUAL_HEX8(0xEE, w[0]);
+
+  const int black[][2] = {{1, 12}, {4, 12}, {5, 15}, {15, 45}};
+  for (const auto& c : black) {
+    TEST_ASSERT_TRUE(rnd::greyRegionLut(uint8_t(c[0]), base, w));
+    TEST_ASSERT_EQUAL_INT(c[1], lutFrames(w, 1, 2));
+    TEST_ASSERT_EQUAL_INT(2 * c[0], lutFrames(w, 2, 2));
+    TEST_ASSERT_EQUAL_INT(c[0], lutFrames(w, 3, 2));
+    TEST_ASSERT_EQUAL_INT(0, lutFrames(w, 4, 2));
+    for (int lut = 1; lut <= 4; ++lut) {  // never towards white, and every level lasts equally long
+      TEST_ASSERT_EQUAL_INT(0, lutFrames(w, lut, 1));
+      TEST_ASSERT_EQUAL_INT(0, lutFrames(w, lut, 3));
+      TEST_ASSERT_EQUAL_INT(c[1], lutFrames(w, lut, 0) + lutFrames(w, lut, 2));
+    }
+  }
+  for (int i = 0; i < 42; ++i) TEST_ASSERT_EQUAL_HEX8(0, w[i]);                             // VCOM
+  for (size_t i = 224; i < rnd::kLutBytes; ++i) TEST_ASSERT_EQUAL_HEX8(base[i], w[i]);  // timing, voltages
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_geometry_constants);
@@ -552,5 +651,11 @@ int main() {
   RUN_TEST(test_boot_mode_setup_only_on_a_fresh_start_with_switch_on);
   RUN_TEST(test_boot_mode_switch_also_decides_on_deep_sleep_wakes);
   RUN_TEST(test_boot_mode_forced_run_build);
+  RUN_TEST(test_rnd_names);
+  RUN_TEST(test_rnd_fill_black_white);
+  RUN_TEST(test_rnd_fill_greys);
+  RUN_TEST(test_rnd_greys_as_dots);
+  RUN_TEST(test_rnd_fast_old_drives_greys_that_become_black_or_white);
+  RUN_TEST(test_rnd_grey_region_lut);
   return UNITY_END();
 }

@@ -101,13 +101,28 @@ h3 { margin: 0 0 8px; }
   padding: 16px 24px 8px; align-items: start;
 }
 @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
-.side { display: grid; gap: 16px; }
+.column { display: grid; gap: 16px; min-width: 0; }
+.wide { grid-column: 1 / -1; }
 
 .card {
   background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
   box-shadow: var(--shadow); padding: 16px;
 }
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+/* Foldable cards: the whole title row folds them */
+.card > summary {
+  display: flex; align-items: center; gap: 8px; margin: -16px; padding: 14px 16px;
+  cursor: pointer; list-style: none; border-radius: var(--radius); user-select: none;
+}
+.card > summary::-webkit-details-marker { display: none; }
+.card > summary::before {
+  content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px 0 2px;
+  border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .12s;
+}
+.card[open] > summary { margin-bottom: 0; }
+.card[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
+.card > summary:hover h2 { color: var(--accent); }
+.card > summary:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -2px; }
+.card > summary .tag { margin-left: auto; }
 .tag { font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--warn-bg); color: var(--warn); font-weight: 600; }
 
 fieldset { border: 0; border-top: 1px solid var(--border); margin: 0; padding: 12px 0 4px; }
@@ -170,7 +185,7 @@ dialog .btn-danger { background: var(--danger); border-color: var(--danger); col
 .result td { padding: 1px 12px 1px 0; }
 .result td:first-child { color: var(--muted); }
 
-.log-card { display: flex; flex-direction: column; }
+.log-bar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 8px; }
 .log {
   margin: 0; height: 280px; overflow: auto; padding: 10px; border-radius: 8px;
   background: var(--log-bg); color: var(--log-text); font: 12px/1.45 var(--mono); white-space: pre-wrap; word-break: break-all;
@@ -201,9 +216,16 @@ fieldset .banner-warn { margin: 8px 0 0; background: var(--warn-bg); color: var(
   border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
 
 /* Firmware installation */
-.fw-card { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
-.fw-card p { margin: 2px 0 0; }
+.fw-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.fw-row p { margin: 0; }
 .fw-progress[hidden] { display: none; }
 .fw-progress { flex: 1 0 100%; display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .fw-progress progress { flex: 1; height: 10px; accent-color: var(--accent); }
 .fw-progress span { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* R&D tests */
+.rnd-region { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 8px; }
+.rnd-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.rnd-methods { grid-template-columns: 1fr 1fr; }
+.rnd-start { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.rnd-start p { margin: 0; }

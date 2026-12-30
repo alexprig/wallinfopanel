@@ -17,6 +17,7 @@
     test_wifi: LONG_TIMEOUT_MS,
     test_update: LONG_TIMEOUT_MS,
     test_display: LONG_TIMEOUT_MS,
+    rnd: 45000,
     factory_reset: 15000,
     set: 10000,
   };
@@ -34,6 +35,7 @@
     display: ['E-paper BUSY timeout', 'Check the display wiring and PWR.'],
     low_battery: ['Battery below the low-battery threshold', 'Charge the battery.'],
     invalid: ['Invalid setting', ''],
+    no_base: ['The picture on the panel is unknown', ''],
     timeout: ['No answer from the device', 'Check that the setup switch is ON (then press RST) and the right port is selected.'],
   };
 
@@ -60,6 +62,8 @@
   let dirty = false;
   let firmware = null;      // manifest of the firmware on this server, null when there is none
   let deviceFw = null;      // firmware version the panel reported last
+  let rndSupported = null;  // the panel's firmware has the R&D tests; null until it was read
+  let lastRefreshAt = null; // when the last R&D test finished (ms)
 
   // ---------------------------------------------------------------- utilities
 
@@ -266,6 +270,8 @@
     const connected = !!link;
     for (const el of document.querySelectorAll('[data-needs-conn]')) el.disabled = !connected || busy;
     $('#ssid-list').disabled = !connected || busy || $('#ssid-list').options.length <= 1;
+    for (const el of document.querySelectorAll('[data-rnd]')) el.disabled = !connected || busy || !rndSupported;
+    $('#rnd-unsupported').hidden = !connected || rndSupported !== false;
     connBtn.textContent = connected ? 'Disconnect' : 'Connect';
     connBtn.disabled = busy && !connected;
     $('#btn-install').disabled = busy;
@@ -533,6 +539,7 @@
   }
 
   function markFieldError(field, msg) {
+    $('#card-cfg').open = true; // a folded card would hide the error
     const el = input(field);
     const slot = form.querySelector(`.err[data-for="${CSS.escape(field)}"]`);
     if (slot) slot.textContent = msg;
@@ -550,9 +557,9 @@
     return errors.length === 0;
   }
 
-  function showResult(title, rows) {
-    resultEl.hidden = false;
-    resultEl.innerHTML = `<strong>${escapeHtml(title)}</strong><table>${rows
+  function showResult(title, rows, el = resultEl) {
+    el.hidden = false;
+    el.innerHTML = `<strong>${escapeHtml(title)}</strong><table>${rows
       .map(([k, val]) => `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(val)}</td></tr>`).join('')}</table>`;
   }
 
@@ -566,6 +573,7 @@
     const info = await link.send('info');
     showInfo(info);
     deviceFw = info.fw ?? null;
+    rndSupported = info.rnd === true;
     const got = await link.send('get');
     fillForm(got.cfg ?? {});
     setStatus('ok', announce
@@ -626,6 +634,69 @@
       const r = await link.send('test_display');
       showResult('Display test done', [['Time', `${r.ms} ms`]]);
       setStatus('ok', `Test pattern drawn in ${escapeHtml(r.ms)} ms: you should see 4 grey bars and text.`);
+    });
+  }
+
+  // -------------------------------------------------------------- R&D tests
+
+  const optionText = (select) => select.options[select.selectedIndex].text;
+
+  function setRegion(region) {
+    for (const [key, value] of Object.entries(region)) $(`#rnd-${key}`).value = value;
+  }
+
+  /** The request for a clicked R&D button and its name for the results; null when the input is wrong. */
+  function rndRequest(button) {
+    const op = button.dataset.rnd;
+    if (op === 'base') return { title: 'Base picture, 4-grey', req: { op } };
+    if (op === 'clean') return { title: 'Clean screen', req: { op } };
+    if (op === 'screen') {
+      const picture = $('#rnd-picture');
+      return { title: `${optionText(picture)}, ${button.textContent}`, req: { op, fill: picture.value, method: button.dataset.method } };
+    }
+
+    const { region, error } = RndCore.normalizeRegion({
+      x: $('#rnd-x').value, y: $('#rnd-y').value, w: $('#rnd-w').value, h: $('#rnd-h').value,
+    });
+    const fill = $('#rnd-fill');
+    const req = { op, fill: fill.value, ...region };
+    let title = `Region: ${optionText(fill)}`;
+    let problem = error;
+    if (fill.value === 'greys') {
+      req.pulse = RndCore.parsePulse($('#rnd-pulse').value);
+      if (req.pulse === null) problem ??= 'Grey pulse strength: whole number from 1 to 15.';
+      title += `, strength ${req.pulse}`;
+    }
+    if (problem) {
+      setStatus('error', escapeHtml(problem));
+      return null;
+    }
+    setRegion(region);
+    return { title, region, req };
+  }
+
+  async function runRnd(button) {
+    const test = rndRequest(button);
+    if (!test) return;
+    await runCommand(`${escapeHtml(test.title)}…`, async () => {
+      const pauseS = lastRefreshAt === null ? null : (Date.now() - lastRefreshAt) / 1000;
+      let r;
+      try {
+        r = await link.send('rnd', test.req);
+      } catch (e) {
+        $('#rnd-result').hidden = true; // it belongs to an earlier test
+        throw e;
+      }
+      lastRefreshAt = Date.now();
+      const rows = [['Panel refresh', `${r.refreshMs} ms`], ['Total, with drawing the picture', `${r.ms} ms`],
+        ['No-flash updates since a full refresh', r.noFlash]];
+      if (test.region) {
+        const { x, y, w, h } = test.region;
+        rows.unshift(['Region', `${w}×${h} at ${x}, ${y}`]);
+      }
+      for (const note of RndCore.notes(r.noFlash, pauseS)) rows.push(['Note', note]);
+      showResult(test.title, rows, $('#rnd-result'));
+      setStatus('ok', `${escapeHtml(test.title)}: refreshed in ${escapeHtml(r.refreshMs)} ms.`);
     });
   }
 
@@ -762,7 +833,26 @@
 
   // ------------------------------------------------------------------ wiring
 
+  /** Remembers in this browser which cards are folded. */
+  function initCards() {
+    const key = 'walli.setup.folded';
+    const cards = [...document.querySelectorAll('details.card')];
+    try {
+      const folded = JSON.parse(localStorage.getItem(key)) ?? [];
+      for (const card of cards) card.open = !folded.includes(card.id);
+    } catch { /* storage blocked or damaged: all open */ }
+    for (const card of cards) {
+      card.addEventListener('toggle', () => {
+        if (card.id === 'card-log' && card.open) logEl.scrollTop = logEl.scrollHeight;
+        try {
+          localStorage.setItem(key, JSON.stringify(cards.filter((c) => !c.open).map((c) => c.id)));
+        } catch { /* storage blocked: not remembered */ }
+      });
+    }
+  }
+
   function init() {
+    initCards();
     if (!('serial' in navigator)) {
       $('#tunnel').textContent = WalliCore.tunnelCommand(location.hostname, location.port);
       $(window.isSecureContext ? '#no-serial' : '#insecure').hidden = false;
@@ -785,6 +875,14 @@
     $('#btn-test-wifi').addEventListener('click', testWifi);
     $('#btn-test-update').addEventListener('click', testUpdate);
     $('#btn-test-display').addEventListener('click', testDisplay);
+    for (const btn of document.querySelectorAll('[data-rnd]')) btn.addEventListener('click', () => runRnd(btn));
+    for (const btn of document.querySelectorAll('[data-preset]')) {
+      btn.addEventListener('click', () => setRegion(RndCore.PRESETS[btn.dataset.preset]));
+    }
+    setRegion(RndCore.PRESETS.small);
+    const updatePulse = () => { $('#rnd-pulse').disabled = $('#rnd-fill').value !== 'greys'; };
+    $('#rnd-fill').addEventListener('change', updatePulse);
+    updatePulse(); // the browser may restore the choice after a reload
     $('#btn-reset').addEventListener('click', factoryReset);
     $('#btn-reboot').addEventListener('click', reboot);
     $('#btn-log-clear').addEventListener('click', () => { logEl.innerHTML = ''; });
