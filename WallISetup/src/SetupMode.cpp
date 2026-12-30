@@ -9,6 +9,7 @@
 #include "Led.h"
 #include "Modes.h"
 #include "Net.h"
+#include "PanelTest.h"
 #include "Rtc.h"
 #include "Screens.h"
 #include "Storage.h"
@@ -79,6 +80,7 @@ void cmdInfo(JsonDocument& res) {
   res["batt_mV"] = cycle::readBatteryMv(g_haveCfg ? g_cfg.battScaleMv : 4200);
   res["hasImage"] = storage::imageFileComplete();
   res["etag"] = storage::imageEtag();
+  res["rnd"] = true;  // the R&D tests are available
 }
 
 void cmdGet(JsonDocument& res) {
@@ -184,6 +186,7 @@ void cmdTestUpdate(JsonDocument& res) {
   const cycle::Result r = cycle::run(g_cfg, rtc, true, batt, cfgChanged);
   if (cfgChanged) storage::saveConfig(g_cfg);
   rtc::save(rtc);
+  if (r.redrawn || r.err == Err::Display) paneltest::pictureChanged(r.err == Err::Ok);
   if (r.err != Err::Ok) {
     fail(res, errName(r.err), errHuman(r.err));
     res["http"] = r.http;
@@ -210,6 +213,7 @@ void cmdTestDisplay(JsonDocument& res) {
     return;
   }
   const Err err = cycle::showStoredImage();
+  paneltest::pictureChanged(err == Err::Ok);
   if (err != Err::Ok) {
     fail(res, errName(err), errHuman(err));
     return;
@@ -218,12 +222,25 @@ void cmdTestDisplay(JsonDocument& res) {
   res["ms"] = millis() - t0;
 }
 
+void cmdRnd(JsonDocument& req, JsonDocument& res) {
+  const paneltest::Result r = paneltest::run(req.as<JsonObjectConst>());
+  if (r.err) {
+    fail(res, r.err, r.msg, r.field);
+    return;
+  }
+  res["ok"] = true;
+  res["ms"] = r.ms;
+  res["refreshMs"] = r.refreshMs;
+  res["noFlash"] = r.noFlash;
+}
+
 void cmdFactoryReset(JsonDocument& req, JsonDocument& res) {
   if (!(req["confirm"] | false)) {
     fail(res, "invalid", "send \"confirm\": true to erase the configuration", "confirm");
     return;
   }
   storage::eraseAll();
+  paneltest::pictureChanged(false);
   rtc::clear();
   g_haveCfg = false;
   g_cfg = Config();
@@ -247,6 +264,7 @@ void handleLine(char* line) {
   else if (!strcmp(cmd, "test_wifi")) cmdTestWifi(res);
   else if (!strcmp(cmd, "test_update")) cmdTestUpdate(res);
   else if (!strcmp(cmd, "test_display")) cmdTestDisplay(res);
+  else if (!strcmp(cmd, "rnd")) cmdRnd(req, res);
   else if (!strcmp(cmd, "factory_reset")) cmdFactoryReset(req, res);
   else if (!strcmp(cmd, "reboot")) {
     res["ok"] = true;
@@ -344,7 +362,9 @@ void begin() {
   s.lines[4] = String("Firmware ") + FW_VERSION + "    MAC " + WiFi.macAddress() +
                (g_haveCfg ? "    configured" : "    not configured");
   if (screens::write(s)) {
-    if (cycle::showStoredImage() != Err::Ok) logEvent("display not responding");
+    const bool shown = cycle::showStoredImage() == Err::Ok;
+    paneltest::pictureChanged(shown);
+    if (!shown) logEvent("display not responding");
   }
 
   JsonDocument ready;

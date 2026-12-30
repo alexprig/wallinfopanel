@@ -39,169 +39,21 @@
   </div>
 
   <main class="layout">
-    <section id="fw-card" class="card fw-card" aria-labelledby="fw-title">
-      <div>
-        <h2 id="fw-title">Firmware</h2>
+    <details id="card-fw" class="card wide" open>
+      <summary><h2>Firmware</h2></summary>
+      <div class="fw-row">
         <p id="fw-text" class="hint">Looking for firmware on this server…</p>
-      </div>
-      <button id="btn-install" type="button" class="btn" hidden>Install firmware</button>
-      <div id="fw-progress" class="fw-progress" hidden>
-        <progress id="fw-bar" max="100" aria-label="Writing the firmware"></progress>
-        <span id="fw-percent"></span>
-      </div>
-    </section>
-
-    <section class="card" aria-labelledby="cfg-title">
-      <div class="card-head">
-        <h2 id="cfg-title">Configuration</h2>
-        <span id="dirty" class="tag" hidden>Unsaved changes</span>
-      </div>
-
-      <form id="cfg-form" novalidate autocomplete="off">
-        <fieldset>
-          <legend>Device</legend>
-          <div class="field">
-            <label for="f-name">Name</label>
-            <input id="f-name" name="name" type="text" maxlength="32" spellcheck="false">
-            <small class="hint">1–32 characters. Shown on the panel and used as its Wi-Fi hostname.</small>
-            <small class="err" data-for="name"></small>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Wi-Fi</legend>
-          <div class="field">
-            <label for="f-wifi-ssid">SSID <span class="req">required</span></label>
-            <div class="row">
-              <input id="f-wifi-ssid" name="wifi.ssid" type="text" maxlength="32" spellcheck="false">
-              <select id="ssid-list" aria-label="Scanned networks" disabled>
-                <option value="">Scan to list networks</option>
-              </select>
-            </div>
-            <small class="err" data-for="wifi.ssid"></small>
-          </div>
-          <div class="field">
-            <label for="f-wifi-pass">Password</label>
-            <div class="row">
-              <input id="f-wifi-pass" name="wifi.pass" type="password" maxlength="63" data-secret>
-              <button type="button" class="btn btn-ghost btn-small" data-toggle="f-wifi-pass">Show</button>
-            </div>
-            <small class="hint">Empty for an open network, otherwise 8–63 characters. Leave blank to keep the stored password.</small>
-            <small class="err" data-for="wifi.pass"></small>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Network <span class="muted">(leave all empty for DHCP)</span></legend>
-          <div class="grid2">
-            <div class="field">
-              <label for="f-net-ip">IP address</label>
-              <input id="f-net-ip" name="net.ip" type="text" inputmode="decimal" placeholder="DHCP" spellcheck="false">
-              <small class="err" data-for="net.ip"></small>
-            </div>
-            <div class="field">
-              <label for="f-net-gw">Gateway</label>
-              <input id="f-net-gw" name="net.gw" type="text" inputmode="decimal" placeholder="DHCP" spellcheck="false">
-              <small class="err" data-for="net.gw"></small>
-            </div>
-            <div class="field">
-              <label for="f-net-mask">Subnet mask</label>
-              <input id="f-net-mask" name="net.mask" type="text" inputmode="decimal" placeholder="DHCP" spellcheck="false">
-              <small class="err" data-for="net.mask"></small>
-            </div>
-            <div class="field">
-              <label for="f-net-dns">DNS <span class="muted">(optional)</span></label>
-              <input id="f-net-dns" name="net.dns" type="text" inputmode="decimal" placeholder="= gateway" spellcheck="false">
-              <small class="err" data-for="net.dns"></small>
-            </div>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Server</legend>
-          <div class="grid3 srv-grid">
-            <div class="field">
-              <label for="f-srv-address">Address <span class="req">required</span></label>
-              <input id="f-srv-address" name="srv.address" type="text" spellcheck="false" autocomplete="off"
-                     placeholder="server LAN IP, e.g. 192.168.1.10">
-              <small class="err" data-for="srv.address"></small>
-            </div>
-            <div class="field">
-              <label for="f-srv-port">Port</label>
-              <input id="f-srv-port" name="srv.port" type="number" min="1" max="65535" step="1" value="5080">
-              <small class="err" data-for="srv.port"></small>
-            </div>
-            <div class="field">
-              <label for="f-srv-device">Device ID <span class="req">required</span></label>
-              <input id="f-srv-device" name="srv.device" type="text" maxlength="32" spellcheck="false" autocomplete="off"
-                     placeholder="e.g. livingroom">
-              <small class="err" data-for="srv.device"></small>
-            </div>
-          </div>
-          <input id="f-url" name="url" type="hidden">
-          <p class="url-line">Update URL: <output id="url-preview" for="f-srv-address f-srv-port f-srv-device">—</output></p>
-          <small class="hint">Always plain <code>http://</code>. The panel can't reach <code>localhost</code>: use the server's LAN IP. The device ID must match a device on the <a href="/admin/">admin page</a>.</small>
-          <div id="local-only" class="banner banner-warn" hidden>
-            This server only accepts connections from its own machine, so panels can't reach it directly. Set
-            <code>WALLISERVER_ADDRESS</code> in <code>/etc/walliserver/walliserver.env</code> and restart the service.
-            If a reverse proxy forwards to it, open this page through the proxy, or enter the proxy's address and port here.
-          </div>
-          <div id="url-warning" class="banner banner-warn" hidden>
-            The panel's saved URL doesn't match http://address:port/api/panel/id — saving will replace it.
-          </div>
-          <div class="field">
-            <label for="f-token">Token <span class="req">required</span></label>
-            <div class="row">
-              <input id="f-token" name="token" type="password" maxlength="64" spellcheck="false" data-secret>
-              <button type="button" class="btn btn-ghost btn-small" data-toggle="f-token">Show</button>
-            </div>
-            <small class="hint">1–64 characters, from <code>POST /api/devices</code> on the server. Leave blank to keep the stored token.</small>
-            <small class="err" data-for="token"></small>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Timing, refresh &amp; battery</legend>
-          <div class="grid3">
-            <div class="field">
-              <label for="f-interval">Interval (s)</label>
-              <input id="f-interval" name="interval" type="number" min="180" max="86400" step="1">
-              <small class="hint">180–86400. The server can override it.</small>
-              <small class="err" data-for="interval"></small>
-            </div>
-            <div class="field">
-              <label for="f-lowbatt">Low battery (mV)</label>
-              <input id="f-lowbatt" name="lowBatt_mV" type="number" min="2800" max="4200" step="1">
-              <small class="hint">2800–4200</small>
-              <small class="err" data-for="lowBatt_mV"></small>
-            </div>
-            <div class="field">
-              <label for="f-battscale">Battery scale (mV)</label>
-              <input id="f-battscale" name="battScale_mV" type="number" min="1000" max="15000" step="1">
-              <small class="hint">1000–15000: battery mV that reads as 1023 on A0.</small>
-              <small class="err" data-for="battScale_mV"></small>
-            </div>
-            <div class="field">
-              <label for="f-maxfast">Fast refreshes before a full one</label>
-              <input id="f-maxfast" name="maxFast" type="number" min="1" max="50" step="1">
-              <small class="hint">1–50. More means less flashing, but more ghosting. The server can override it.</small>
-              <small class="err" data-for="maxFast"></small>
-            </div>
-          </div>
-        </fieldset>
-
-        <div class="actions">
-          <button id="btn-read" type="button" class="btn" data-needs-conn>Read</button>
-          <button id="btn-save" type="submit" class="btn btn-primary" data-needs-conn>Save</button>
+        <button id="btn-install" type="button" class="btn" hidden>Install firmware</button>
+        <div id="fw-progress" class="fw-progress" hidden>
+          <progress id="fw-bar" max="100" aria-label="Writing the firmware"></progress>
+          <span id="fw-percent"></span>
         </div>
-      </form>
-    </section>
+      </div>
+    </details>
 
-    <div class="side">
-      <section class="card" aria-labelledby="info-title">
-        <div class="card-head">
-          <h2 id="info-title">Device</h2>
-        </div>
+    <div class="column">
+      <details id="card-info" class="card" open>
+        <summary><h2>Device</h2></summary>
         <dl id="info" class="info">
           <dt>Firmware</dt><dd data-info="fw">–</dd>
           <dt>Mode</dt><dd data-info="mode">–</dd>
@@ -213,12 +65,154 @@
           <dt>Stored image</dt><dd data-info="hasImage">–</dd>
           <dt>ETag</dt><dd data-info="etag" class="mono">–</dd>
         </dl>
-      </section>
+      </details>
 
-      <section class="card" aria-labelledby="tools-title">
-        <div class="card-head">
-          <h2 id="tools-title">Tools</h2>
-        </div>
+      <details id="card-cfg" class="card" open>
+        <summary><h2>Configuration</h2><span id="dirty" class="tag" hidden>Unsaved changes</span></summary>
+        <form id="cfg-form" novalidate autocomplete="off">
+          <fieldset>
+            <legend>Device</legend>
+            <div class="field">
+              <label for="f-name">Name</label>
+              <input id="f-name" name="name" type="text" maxlength="32" spellcheck="false">
+              <small class="hint">1–32 characters. Shown on the panel and used as its Wi-Fi hostname.</small>
+              <small class="err" data-for="name"></small>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Wi-Fi</legend>
+            <div class="field">
+              <label for="f-wifi-ssid">SSID <span class="req">required</span></label>
+              <div class="row">
+                <input id="f-wifi-ssid" name="wifi.ssid" type="text" maxlength="32" spellcheck="false">
+                <select id="ssid-list" aria-label="Scanned networks" disabled>
+                  <option value="">Scan to list networks</option>
+                </select>
+              </div>
+              <small class="err" data-for="wifi.ssid"></small>
+            </div>
+            <div class="field">
+              <label for="f-wifi-pass">Password</label>
+              <div class="row">
+                <input id="f-wifi-pass" name="wifi.pass" type="password" maxlength="63" data-secret>
+                <button type="button" class="btn btn-ghost btn-small" data-toggle="f-wifi-pass">Show</button>
+              </div>
+              <small class="hint">Empty for an open network, otherwise 8–63 characters. Leave blank to keep the stored password.</small>
+              <small class="err" data-for="wifi.pass"></small>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Network <span class="muted">(leave all empty for DHCP)</span></legend>
+            <div class="grid2">
+              <div class="field">
+                <label for="f-net-ip">IP address</label>
+                <input id="f-net-ip" name="net.ip" type="text" inputmode="decimal" placeholder="DHCP" spellcheck="false">
+                <small class="err" data-for="net.ip"></small>
+              </div>
+              <div class="field">
+                <label for="f-net-gw">Gateway</label>
+                <input id="f-net-gw" name="net.gw" type="text" inputmode="decimal" placeholder="DHCP" spellcheck="false">
+                <small class="err" data-for="net.gw"></small>
+              </div>
+              <div class="field">
+                <label for="f-net-mask">Subnet mask</label>
+                <input id="f-net-mask" name="net.mask" type="text" inputmode="decimal" placeholder="DHCP" spellcheck="false">
+                <small class="err" data-for="net.mask"></small>
+              </div>
+              <div class="field">
+                <label for="f-net-dns">DNS <span class="muted">(optional)</span></label>
+                <input id="f-net-dns" name="net.dns" type="text" inputmode="decimal" placeholder="= gateway" spellcheck="false">
+                <small class="err" data-for="net.dns"></small>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Server</legend>
+            <div class="grid3 srv-grid">
+              <div class="field">
+                <label for="f-srv-address">Address <span class="req">required</span></label>
+                <input id="f-srv-address" name="srv.address" type="text" spellcheck="false" autocomplete="off"
+                       placeholder="server LAN IP, e.g. 192.168.1.10">
+                <small class="err" data-for="srv.address"></small>
+              </div>
+              <div class="field">
+                <label for="f-srv-port">Port</label>
+                <input id="f-srv-port" name="srv.port" type="number" min="1" max="65535" step="1" value="5080">
+                <small class="err" data-for="srv.port"></small>
+              </div>
+              <div class="field">
+                <label for="f-srv-device">Device ID <span class="req">required</span></label>
+                <input id="f-srv-device" name="srv.device" type="text" maxlength="32" spellcheck="false" autocomplete="off"
+                       placeholder="e.g. livingroom">
+                <small class="err" data-for="srv.device"></small>
+              </div>
+            </div>
+            <input id="f-url" name="url" type="hidden">
+            <p class="url-line">Update URL: <output id="url-preview" for="f-srv-address f-srv-port f-srv-device">—</output></p>
+            <small class="hint">Always plain <code>http://</code>. The panel can't reach <code>localhost</code>: use the server's LAN IP. The device ID must match a device on the <a href="/admin/">admin page</a>.</small>
+            <div id="local-only" class="banner banner-warn" hidden>
+              This server only accepts connections from its own machine, so panels can't reach it directly. Set
+              <code>WALLISERVER_ADDRESS</code> in <code>/etc/walliserver/walliserver.env</code> and restart the service.
+              If a reverse proxy forwards to it, open this page through the proxy, or enter the proxy's address and port here.
+            </div>
+            <div id="url-warning" class="banner banner-warn" hidden>
+              The panel's saved URL doesn't match http://address:port/api/panel/id — saving will replace it.
+            </div>
+            <div class="field">
+              <label for="f-token">Token <span class="req">required</span></label>
+              <div class="row">
+                <input id="f-token" name="token" type="password" maxlength="64" spellcheck="false" data-secret>
+                <button type="button" class="btn btn-ghost btn-small" data-toggle="f-token">Show</button>
+              </div>
+              <small class="hint">1–64 characters, from <code>POST /api/devices</code> on the server. Leave blank to keep the stored token.</small>
+              <small class="err" data-for="token"></small>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Timing, refresh &amp; battery</legend>
+            <div class="grid3">
+              <div class="field">
+                <label for="f-interval">Interval (s)</label>
+                <input id="f-interval" name="interval" type="number" min="180" max="86400" step="1">
+                <small class="hint">180–86400. The server can override it.</small>
+                <small class="err" data-for="interval"></small>
+              </div>
+              <div class="field">
+                <label for="f-lowbatt">Low battery (mV)</label>
+                <input id="f-lowbatt" name="lowBatt_mV" type="number" min="2800" max="4200" step="1">
+                <small class="hint">2800–4200</small>
+                <small class="err" data-for="lowBatt_mV"></small>
+              </div>
+              <div class="field">
+                <label for="f-battscale">Battery scale (mV)</label>
+                <input id="f-battscale" name="battScale_mV" type="number" min="1000" max="15000" step="1">
+                <small class="hint">1000–15000: battery mV that reads as 1023 on A0.</small>
+                <small class="err" data-for="battScale_mV"></small>
+              </div>
+              <div class="field">
+                <label for="f-maxfast">Fast refreshes before a full one</label>
+                <input id="f-maxfast" name="maxFast" type="number" min="1" max="50" step="1">
+                <small class="hint">1–50. More means less flashing, but more ghosting. The server can override it.</small>
+                <small class="err" data-for="maxFast"></small>
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="actions">
+            <button id="btn-read" type="button" class="btn" data-needs-conn>Read</button>
+            <button id="btn-save" type="submit" class="btn btn-primary" data-needs-conn>Save</button>
+          </div>
+        </form>
+      </details>
+    </div>
+
+    <div class="column">
+      <details id="card-tools" class="card" open>
+        <summary><h2>Tools</h2></summary>
         <div class="tools">
           <button id="btn-scan" type="button" class="btn" data-needs-conn>Scan Wi-Fi</button>
           <button id="btn-test-wifi" type="button" class="btn" data-needs-conn>Test Wi-Fi</button>
@@ -230,19 +224,84 @@
         <p class="hint">Tests use the settings <em>saved</em> on the device. Save first.</p>
         <p class="hint">Done? Turn the setup switch OFF: the panel restarts, updates, then wakes every interval on its own.</p>
         <div id="result" class="result" hidden></div>
-      </section>
+      </details>
 
-      <section class="card log-card" aria-labelledby="log-title">
-        <div class="card-head">
-          <h2 id="log-title">Serial log</h2>
-          <div class="row-tight">
-            <label class="check"><input id="log-noise" type="checkbox" checked> non-JSON</label>
-            <button id="btn-log-clear" type="button" class="btn btn-ghost btn-small">Clear</button>
-          </div>
+      <details id="card-rnd" class="card" open>
+        <summary><h2>R&amp;D</h2></summary>
+        <div class="rnd-start">
+          <p class="hint">Start here: text and all four greys, so changes outside a region are easy to see.</p>
+          <button type="button" class="btn" data-rnd="base">Draw base picture</button>
         </div>
-        <pre id="log" class="log" aria-live="off"></pre>
-      </section>
+        <p id="rnd-unsupported" class="hint" hidden>These tests need firmware 0.5.0 or newer. Install it above.</p>
+
+        <fieldset>
+          <legend>Region</legend>
+          <div class="rnd-region">
+            <div class="field"><label for="rnd-x">X</label><input id="rnd-x" type="number" min="0" max="791" step="1"></div>
+            <div class="field"><label for="rnd-y">Y</label><input id="rnd-y" type="number" min="0" max="271" step="1"></div>
+            <div class="field"><label for="rnd-w">Width</label><input id="rnd-w" type="number" min="1" max="792" step="1"></div>
+            <div class="field"><label for="rnd-h">Height</label><input id="rnd-h" type="number" min="1" max="272" step="1"></div>
+          </div>
+          <div class="rnd-presets">
+            <button type="button" class="btn btn-ghost btn-small" data-preset="small">Small</button>
+            <button type="button" class="btn btn-ghost btn-small" data-preset="half">Half</button>
+            <button type="button" class="btn btn-ghost btn-small" data-preset="seam">Centre seam</button>
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label for="rnd-fill">Fill</label>
+              <select id="rnd-fill">
+                <option value="black">Black</option>
+                <option value="white">White</option>
+                <option value="invert">Invert</option>
+                <option value="checker">Checkerboard</option>
+                <option value="text">Text</option>
+                <option value="greys">Greys (experimental)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="rnd-pulse">Grey pulse strength</label>
+              <input id="rnd-pulse" type="number" min="1" max="15" step="1" value="3" disabled>
+            </div>
+          </div>
+          <p class="hint">X and width grow to multiples of 8. For Greys, 1 is the lightest and 15 the darkest; the region turns black, then white first.</p>
+          <div class="actions"><button type="button" class="btn" data-rnd="region">Update region</button></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Whole screen</legend>
+          <div class="field">
+            <label for="rnd-picture">Picture</label>
+            <select id="rnd-picture">
+              <option value="text">Text</option>
+              <option value="checker">Checkerboard</option>
+              <option value="greys">Greys</option>
+              <option value="black">Black</option>
+              <option value="white">White</option>
+            </select>
+          </div>
+          <div class="tools rnd-methods">
+            <button type="button" class="btn" data-rnd="screen" data-method="grey4">4-grey</button>
+            <button type="button" class="btn" data-rnd="screen" data-method="normal">Normal B/W</button>
+            <button type="button" class="btn" data-rnd="screen" data-method="quick">Quick B/W</button>
+            <button type="button" class="btn" data-rnd="screen" data-method="noflash">No-flash B/W</button>
+          </div>
+          <p class="hint">The B/W methods show greys as dots.</p>
+          <div class="actions"><button type="button" class="btn" data-rnd="clean">Clean screen</button></div>
+        </fieldset>
+        <p class="hint">Waveshare advises at least 180 s between refreshes. The next normal update brings the real picture back.</p>
+        <div id="rnd-result" class="result" hidden></div>
+      </details>
     </div>
+
+    <details id="card-log" class="card wide" open>
+      <summary><h2>Serial log</h2></summary>
+      <div class="log-bar">
+        <label class="check"><input id="log-noise" type="checkbox" checked> non-JSON</label>
+        <button id="btn-log-clear" type="button" class="btn btn-ghost btn-small">Clear</button>
+      </div>
+      <pre id="log" class="log" aria-live="off"></pre>
+    </details>
   </main>
 
   <dialog id="reset-dialog">
@@ -272,6 +331,7 @@
 
   <script src="../js/walli-core.js"></script>
   <script src="../js/flash-core.js"></script>
+  <script src="../js/rnd-core.js"></script>
   <script src="setup.js"></script>
 </body>
 </html>
