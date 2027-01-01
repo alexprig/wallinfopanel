@@ -16,8 +16,9 @@ public static class WeatherSettings
         new("wind", "Wind", SettingKind.Choice, "kmh",
             [new("kmh", "km/h"), new("ms", "m/s"), new("mph", "mph"), new("kn", "kn")]),
         new("pressure", "Pressure", SettingKind.Choice, "hpa", [new("hpa", "hPa"), new("mmhg", "mmHg"), new("inhg", "inHg")]),
-        new("refreshMinutes", "Fetch every", SettingKind.Choice, "30",
-            [new("15", "15 minutes"), new("30", "30 minutes"), new("60", "1 hour"), new("180", "3 hours")]),
+        new("refreshMinutes", "Update every", SettingKind.Choice, "30",
+            [new("15", "15 minutes"), new("30", "30 minutes"), new("60", "1 hour"), new("120", "2 hours"), new("180", "3 hours"), new("240", "4 hours")],
+            "The widget changes only then. With grey, each change makes the panel flash."),
     ];
 
     public static IReadOnlyList<WidgetSetting> Own { get; } =

@@ -75,7 +75,7 @@ test('new components are valid and centred where asked', () => {
 
 test('newWidget has the default size and no settings of its own', () => {
   assert.deepEqual(core.newWidget(clock, { x: 396, y: 136 }),
-    { type: 'widget', x: 248, y: 16, w: 296, h: 248, widget: 'clock', background: 3, settings: {} });
+    { type: 'widget', x: 248, y: 16, w: 296, h: 248, widget: 'clock', background: 3, dither: false, settings: {} });
 });
 
 test('newWidget stays on the panel wherever it is dropped', () => {

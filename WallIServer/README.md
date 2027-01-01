@@ -167,7 +167,7 @@ Open **`http://localhost:5080/admin/`** and enter the admin key (`WallIServer:Ad
 
 - **Add** (left): click a text, box, parameter, [widget](../README.md#widgets) or picture to put it in the middle, or drag it onto the board. An image file dropped on the board is uploaded and placed.
 - **Board** (middle): drag to move, drag the handles to resize. Arrow keys move by 1 px, with Shift by 8. Delete removes. The list below shows what lies on top; use it to reach something that is covered.
-- **Settings** (right): text with parameters such as `{date:dddd}`, size, alignment, colours and **Smooth edges** (nicer, but the panel flashes when that text changes; off for parameters added from the list); for pictures fit, rotation, dithering and **Fill the panel**.
+- **Settings** (right): text with parameters such as `{date:dddd}`, size, alignment, colours and **Smooth edges** (nicer, but the panel flashes when that text changes; off for parameters added from the list); for pictures fit, rotation, dithering and **Fill the panel**; for widgets their own settings and **Dither instead of grey** (no flashing).
 - **Save** (⌘S / Ctrl+S) stores the board; the panel shows it after its next update. **Undo** and **Redo** go back up to 100 steps.
 
 Pictures are shared by all devices. ✕ on a picture deletes it from the library, unless a board uses it.
