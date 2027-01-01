@@ -409,6 +409,8 @@
         onChange: (name, value) => { c.settings[name] = value; changed(); },
       }),
       background(c),
+      check(c, 'Dither instead of grey', 'dither'),
+      el('p', { className: 'hint', textContent: 'Black and white dots in place of grey: the widget changes without the panel flashing. Texts get hard edges. Without a background, this needs black and white below the widget too.' }),
     ];
   }
 

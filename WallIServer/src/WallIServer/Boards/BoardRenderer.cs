@@ -122,7 +122,7 @@ public static class BoardRenderer
 
     /// <summary>
     /// The levels of a widget, or null when its drawing throws; then the layer is left empty.
-    /// Soft edges snap to the 4 levels.
+    /// Soft edges snap to the 4 levels, or to black and white when the widget is dithered.
     /// </summary>
     private static byte[]? TryDrawWidget(SKCanvas canvas, SKBitmap layer, WidgetComponent c, WidgetDrawing drawing)
     {
@@ -137,7 +137,7 @@ public static class BoardRenderer
             }
             drawing(canvas, Box(c));
             canvas.RestoreToCount(saved); // also closes what the widget left open
-            return ToLevels(layer, dither: false);
+            return c.Dither ? ToBlackWhite(layer) : ToLevels(layer, dither: false);
         }
         catch (Exception) // the caller of Render logs it
         {
@@ -202,6 +202,14 @@ public static class BoardRenderer
     {
         var levels = new byte[Gray2.PixelCount];
         Quantizer.Quantize(ImageComposer.ToLuminance(layer), levels, Gray2.Width, Gray2.Height, dither);
+        return OnlyCovered(layer, levels);
+    }
+
+    private static byte[] ToBlackWhite(SKBitmap layer) =>
+        OnlyCovered(layer, BlackWhite.Convert(ImageComposer.ToLuminance(layer), Gray2.Width, Gray2.Height));
+
+    private static byte[] OnlyCovered(SKBitmap layer, byte[] levels)
+    {
         var pixels = layer.GetPixelSpan();
         for (int i = 0; i < levels.Length; i++)
             if (pixels[i * 4 + 3] < ImageComposer.OpaqueAlpha) levels[i] = Untouched;

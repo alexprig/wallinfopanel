@@ -93,7 +93,7 @@
     return {
       type: 'widget', ...box,
       x: clamp(box.x, 0, Math.max(0, PANEL_W - box.w)), y: clamp(box.y, 0, Math.max(0, PANEL_H - box.h)),
-      widget: widget.type, background: 3, settings: {},
+      widget: widget.type, background: 3, dither: false, settings: {},
     };
   }
 

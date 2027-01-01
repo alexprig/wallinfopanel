@@ -70,7 +70,8 @@ public class WeatherWidgetTests : IDisposable
     private byte[] Shown(string? asOf = null, WeatherUnits? units = null, IReadOnlyList<WeatherPart>? parts = null,
         WeatherData? data = null)
     {
-        var view = WeatherView.Create(data ?? _weather, units ?? SampleWeather.Metric, _app.Time.Now);
+        data ??= _weather;
+        var view = WeatherView.Create(data, units ?? SampleWeather.Metric, _app.Time.Now, asOf is null ? data.FetchedAt : _app.Time.Now);
         return Drawn(new() { [0] = (canvas, box) => WeatherDrawing.Draw(canvas, box, view, parts ?? AllParts, asOf) }, Weather());
     }
 
@@ -287,6 +288,42 @@ public class WeatherWidgetTests : IDisposable
         var second = await PollAsync(first.Headers.ETag!.Tag);
 
         Assert.Equal(HttpStatusCode.NotModified, second.StatusCode);
+    }
+
+    [Fact]
+    public async Task HoursMoveOn_OnlyWithNewWeather()
+    {
+        await SetSharedAsync(new() { ["refreshMinutes"] = "240" });
+        await PreviewAsync(Weather(Berlin));
+        var first = await PollAsync(null, Weather(Berlin));
+        Pass(239); // still the same day
+
+        var second = await PollAsync(first.Headers.ETag!.Tag);
+        Assert.Equal(HttpStatusCode.NotModified, second.StatusCode);
+
+        Pass(1);
+        Source.Answer = SampleWeather.Data(_app.Time.Now);
+        var cache = _app.Services.GetRequiredService<WeatherCache>();
+        await cache.RefreshAsync(Berlin, TimeSpan.FromMinutes(240), TestContext.Current.CancellationToken);
+        Assert.Equal(Shown(data: Source.Answer), await PanelAsync());
+    }
+
+    [Theory]
+    [InlineData(false, "full")]
+    [InlineData(true, "fast")]
+    public async Task NewWeather_RefreshesFast_WhenDithered(bool dither, string refresh)
+    {
+        await PreviewAsync(Weather(Berlin));
+        var first = await PollAsync(null, Weather(Berlin) with { Dither = dither });
+        Pass(61);
+        Source.Answer = SampleWeather.Data(_app.Time.Now, code: 63);
+        var cache = _app.Services.GetRequiredService<WeatherCache>();
+        await cache.RefreshAsync(Berlin, TimeSpan.FromMinutes(30), TestContext.Current.CancellationToken);
+
+        var second = await PollAsync(first.Headers.ETag!.Tag);
+
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        Assert.Equal(refresh, Assert.Single(second.Headers.GetValues("X-Refresh")));
     }
 
     [Fact]

@@ -87,18 +87,20 @@ Widgets are ready-made blocks for a board.
 
 The server fetches weather and calendars in the background, so the panel never waits for it.
 
+**Dither instead of grey** (every widget) draws black and white dots in place of grey, so the panel doesn't flash when the widget changes. Useful for Weather, which is drawn in grey. Texts get hard edges.
+
 ### Weather
 
 <img src="docs/images/widget-weather.png" width="312" alt="Weather widget with the current weather, details, a 12-hour chart and a 4-day forecast">
 
-1. Click **⚙** next to **Weather** to set what all Weather widgets share: the default place, the units, and how often to fetch.
+1. Click **⚙** next to **Weather** to set what all Weather widgets share: the default place, the units, and how often to update.
 2. Select the widget on the board to give it another place, or to choose its parts.
 
 | Setting | Of | What it does |
 |---------|----|--------------|
 | Default place | all | Used by every widget without its own place. Search by city name |
 | Temperature, Wind, Pressure | all | Units: °C or °F; km/h, m/s, mph or kn; hPa, mmHg or inHg |
-| Fetch every | all | 15 or 30 minutes, 1 or 3 hours |
+| Update every | all | 15 or 30 minutes, 1, 2, 3 or 4 hours. The widget, including its 12-hour chart, changes only then and at midnight |
 | Place | this one | Another place than the default |
 | Parts | this one | Now, Details, Next 12 hours, Forecast. They fill the box; the last ones are left out when it is too small |
 
@@ -141,7 +143,7 @@ The server fetches weather and calendars in the background, so the panel never w
 | Value | The parameter to show, such as `board.signal` or `board.battery` |
 | Min value, Max value | Where the symbol is empty and where it is full. Both can be negative. Min above max turns the scale around |
 | Type | Vertical: a Wi-Fi fan with 4 steps. Horizontal: 5 bars, like on a phone |
-| Foreground, Background | Black and white change without flashing, greys don't |
+| Foreground, Background | Black and white change without flashing, greys only with **Dither instead of grey** |
 
 - **A line through the symbol:** the panel hasn't reported this value.
 - It is only redrawn when a step changes, so it costs less battery than the signal as text.

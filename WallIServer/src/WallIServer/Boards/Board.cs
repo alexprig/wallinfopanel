@@ -74,6 +74,8 @@ public sealed record WidgetComponent : BoardComponent
     public string Widget { get; init; } = "";
     /// <summary>Box level, or null for none.</summary>
     public int? Background { get; init; } = Gray2.White;
+    /// <summary>Patterns of black and white dots instead of grey, so that changes don't make the panel flash.</summary>
+    public bool Dither { get; init; }
     /// <summary>The settings of this copy; those left out have their defaults.</summary>
     [JsonConverter(typeof(SettingsJsonConverter))]
     public JsonObject Settings { get; init; } = [];

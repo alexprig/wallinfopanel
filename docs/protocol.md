@@ -234,6 +234,7 @@ Up to 50 components, drawn in order, the last on top. `x`, `y` −2000 … 2000;
 | | `dither` | true / false | true |
 | `widget` | `widget` | a widget from `/api/widgets`, e.g. `weather` | required |
 | | `background` | box level 0 … 3, or `null` for none | 3 |
+| | `dither` | true / false. Patterns of black and white dots instead of grey and hard instead of soft edges, so that changes use the fast refresh. Without a `background`, the pixels below must be black and white too | false |
 | | `settings` | the widget's own settings for this copy; those left out have their defaults | `{}` |
 
 **Parameters** in texts: `{name}` or `{name:format}`. Available: `time` (default `HH:mm`) and `date` (default `dd.MM.yyyy`), in the device's time zone, with .NET format strings and English names. An unknown parameter, a value that was never reported or an unusable format shows `—`. A missing picture shows an empty frame, and so does an unknown or failing widget. Picture pixels less than half opaque are left out; the others are drawn in their own colour.
@@ -257,11 +258,11 @@ What the panel reported about itself. None of these wakes the panel early.
 | shared | `temperature` | `c`, `f` | `c` |
 | shared | `wind` | `kmh`, `ms`, `mph`, `kn` | `kmh` |
 | shared | `pressure` | `hpa`, `mmhg`, `inhg` | `hpa` |
-| shared | `refreshMinutes` | `"15"`, `"30"`, `"60"`, `"180"` (strings) | `"30"` |
+| shared | `refreshMinutes` | `"15"`, `"30"`, `"60"`, `"120"`, `"180"`, `"240"` (strings) | `"30"` |
 | own | `place` | `null` = the shared default | `null` |
 | own | `parts` | list of `now`, `details`, `hours`, `forecast`, at least one. Parts that don't fit are left out, the last one first | all |
 
-The server fetches the weather in the background for the places on the boards; a panel request never waits for it, and new weather doesn't wake the panel. The box says "Choose a place" without a place and "No data" without weather from the last 6 h. Weather older than two fetch intervals, or than one interval plus 1 hour if that is sooner, is marked "as of HH:mm" (time of the place).
+The server fetches the weather in the background for the places on the boards; a panel request never waits for it, and new weather doesn't wake the panel. The hours start at the one of the last fetch, so between fetches the widget changes only at midnight (or when the weather gets old). The box says "Choose a place" without a place and "No data" without weather from the last 6 h. Weather older than two fetch intervals, or than one interval plus 1 hour if that is sooner, is marked "as of HH:mm" (time of the place).
 
 **Calendar** (`calendar`, 264 × 248 by default). Today's events in the device's time zone, the next one white on black, and below them those of the next days. No shared settings.
 

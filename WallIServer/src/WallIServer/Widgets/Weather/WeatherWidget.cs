@@ -26,12 +26,14 @@ public sealed class WeatherWidget(WeatherCache cache, TimeSpan? maxWait = null) 
             : await cache.ReadAsync(place, ct);
         if (data is null || !WeatherCache.CanBeShown(data, context.Now)) return Message("No data");
 
-        var view = WeatherView.Create(data, Units(context.Shared), context.Now);
-        var parts = Parts(context.Own);
         var interval = WeatherSettings.RefreshInterval(context.Shared);
         // Two missed fetches, but an hour late at most: two long intervals would reach "No data".
         var late = TimeSpan.FromTicks(Math.Min((2 * interval).Ticks, (interval + TimeSpan.FromHours(1)).Ticks));
-        var asOf = context.Now - data.FetchedAt > late
+        bool isLate = context.Now - data.FetchedAt > late;
+        // The chart moves on with new weather only, so that the chosen interval decides how often the panel redraws it.
+        var view = WeatherView.Create(data, Units(context.Shared), context.Now, hoursFrom: isLate ? context.Now : data.FetchedAt);
+        var parts = Parts(context.Own);
+        var asOf = isLate
             ? "as of " + WeatherView.LocalTime(data, data.FetchedAt).ToString("HH:mm", CultureInfo.InvariantCulture)
             : null;
         return new((canvas, box) => WeatherDrawing.Draw(canvas, box, view, parts, asOf));

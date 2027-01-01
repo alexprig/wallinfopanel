@@ -22,8 +22,10 @@ public sealed record WeatherView(WeatherIcon Icon, string Temperature, string De
     private static readonly string[] Directions = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 
     /// <summary>Hours and days follow the time zone of the place; those before <paramref name="now"/> are left out.</summary>
-    public static WeatherView Create(WeatherData data, WeatherUnits units, DateTimeOffset now)
+    /// <param name="hoursFrom">When the hours start, if not now.</param>
+    public static WeatherView Create(WeatherData data, WeatherUnits units, DateTimeOffset now, DateTimeOffset? hoursFrom = null)
     {
+        var firstHour = hoursFrom ?? now;
         var current = data.Current;
         var (description, icon) = WeatherCodes.Describe(current.Code, current.IsDay);
         var (pressureUnit, pressure) = PressureIn(current.PressureHpa, units.Pressure);
@@ -35,7 +37,7 @@ public sealed record WeatherView(WeatherIcon Icon, string Temperature, string De
             today is null ? Missing : Degrees(today.High), today is null ? Missing : Degrees(today.Low),
             $"{Whole(WindSpeed(current.WindMs, units.Wind))} {Direction(current.WindDegrees)}",
             Whole(current.Humidity) + "%", pressureUnit, pressure, today?.Uv is { } uv ? Whole(uv) : Missing,
-            [.. data.Hours.Where(h => h.Time.AddHours(1) > now).Take(HourCount).Select(h => new ForecastHour(
+            [.. data.Hours.Where(h => h.Time.AddHours(1) > firstHour).Take(HourCount).Select(h => new ForecastHour(
                 LocalTime(data, h.Time).ToString("HH", CultureInfo.InvariantCulture), h.Temperature, Degrees(h.Temperature), h.RainChance))],
             [.. data.Days.Where(d => d.Start.Date > date).Take(DayCount).Select(d => new ForecastDay(
                 d.Start.ToString("ddd", CultureInfo.InvariantCulture).ToUpperInvariant(),
